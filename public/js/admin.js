@@ -368,7 +368,7 @@ function decorateDio() {
   const f = $('dioFrame'), d = f.contentDocument, w = f.contentWindow;
   if (!f.src || !d?.body || !/diorama/.test(w.location.pathname)) return;
   if (dioWin !== w) { dioWin = w; dioLoop = 0; dioLayer = null }
-  if (!d.getElementById('bf-badge-css')) { const st = d.createElement('style'); st.id = 'bf-badge-css'; st.textContent = `#bf-layer{position:fixed;inset:0;pointer-events:none;z-index:50}.bf-bd{position:fixed;transform:translate(-50%,calc(-100% - 4px));display:flex;gap:3px;pointer-events:auto;white-space:nowrap}.bf-bd button{border:0;border-radius:999px;padding:3px 10px;font:800 12px/1.4 "NanumSquare Neo",sans-serif;color:#fff;cursor:pointer;box-shadow:0 2px 6px rgb(0 0 0/.25)}`; d.head.append(st) }
+  if (!d.getElementById('bf-badge-css')) { const st = d.createElement('style'); st.id = 'bf-badge-css'; st.textContent = `#bf-layer{position:fixed;inset:0;pointer-events:none;z-index:50}.bf-bd{position:fixed;transform:translate(-50%,calc(-100% - 4px));display:flex;gap:3px;pointer-events:auto;white-space:nowrap}.bf-bd button{border:0;border-radius:999px;padding:3px 10px;font:800 12px/1.4 var(--font-sans);color:#fff;cursor:pointer;box-shadow:0 2px 6px rgb(0 0 0/.25)}`; d.head.append(st) }
   if (!dioLayer || !dioLayer.isConnected) { dioLayer = d.createElement('div'); dioLayer.id = 'bf-layer'; d.body.append(dioLayer) }
   const by = dioBadges(), byName = {}; for (const [p, arr] of Object.entries(by)) byName[nm(PLACE_NAME[p])] = [p, arr];
   const labs = d.querySelectorAll('button.glass'), sig = JSON.stringify(by) + labs.length;

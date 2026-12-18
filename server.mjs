@@ -17,7 +17,7 @@ http.createServer(async (req, res) => {
     const m = url.pathname.match(/^\/api\/([a-z]+)$/);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (m) {
-      api[m[1]] ||= (await import(join(root, 'api', m[1] + '.js'))).default;
+      api[m[1]] ||= (await import(new URL('./api/' + m[1] + '.js', import.meta.url))).default;
       return await api[m[1]](req, res);
     }
     let p = normalize(join(pub, decodeURIComponent(url.pathname)));
