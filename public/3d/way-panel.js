@@ -12,7 +12,7 @@ const ICON = {
   here: svg('<path d="m3 11 18-8-8 18-2-8z"/>'),
   swap: svg('<path d="M7 4v16M3 8l4-4 4 4M17 20V4M21 16l-4 4-4-4"/>'),
   play: svg('<path d="M7 4v16l13-8z"/>'),
-  stop: svg('<rect x="6" y="6" width="12" height="12" rx="2"/>'),
+  pause: svg('<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>'),
   speak: svg('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/>'),
   clear: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
   map: svg('<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/>')
@@ -110,7 +110,7 @@ export function mountWay({ box, onFrom } = {}) {
     $('.dway-tools').hidden = !s.route;
     const pv = $('[data-cmd=preview]');
     pv.setAttribute('aria-pressed', s.preview);
-    pv.innerHTML = s.preview ? `${ICON.stop}<span>멈춤</span>` : `${ICON.play}<span>미리보기</span>`;
+    pv.innerHTML = s.preview ? `${ICON.pause}<span>멈춤</span>` : `${ICON.play}<span>${s.paused ? '이어보기' : '미리보기'}</span>`;
     const sp = $('[data-cmd=speak]');
     sp.setAttribute('aria-pressed', s.speaking); sp.hidden = !s.canSpeak;
     $('.dway-detail').hidden = !s.steps.length;
