@@ -1062,3 +1062,21 @@ ul.fx{margin:0;padding-left:20px;display:grid;gap:8px;line-height:1.6}
 /* 로그인하면 제보 아이콘이 로그아웃 왼쪽에 온다. 로그인 전에는 로그인 버튼 위 */
 body:not(.guest) #repBtn{order:1}body:not(.guest) #pfOut{order:2}
 @media(min-width:861px){.account-actions{flex-direction:row;flex-wrap:wrap;align-items:center}#inBtn,#meBtn{flex:1 0 100%}#repBtn{margin-left:4px}}
+
+/* 역할 B(사용자 요청): 아이폰 17 Pro(402px) 등 좁은 화면 최적화. 머리글 버튼이 세로로 깨지지 않게, 지도 카드 제목이 한 줄에 */
+@media(max-width:860px){
+  body.guest #meBtn{width:auto;height:40px;min-height:40px;padding:0 14px;border-radius:999px;white-space:nowrap}
+  body.guest #meBtn #meName{display:inline;font-size:13px;font-weight:700}
+  body.guest #inBtn{height:40px;min-height:40px;padding:0 12px;font-size:13px;white-space:nowrap}
+  .ai .panel>h2{flex-wrap:wrap;row-gap:2px;padding:14px 16px;white-space:nowrap}
+  .ai .panel>h2 #mapSrc{font-size:12px;white-space:normal}
+}
+@media(max-width:430px){
+  header.top .hin{padding:14px 14px 6px;gap:6px}
+  header.top .logo{font-size:18px;gap:8px}
+  .logo .mk{width:34px;height:34px}
+  .dway-frame{height:min(460px,52svh)}
+  .dway-tools{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .dway-tools .btn{padding-inline:6px;gap:4px;font-size:14px;white-space:nowrap}
+  .dway-tools .btn svg{flex:none}
+}
