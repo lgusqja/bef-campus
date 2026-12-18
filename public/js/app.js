@@ -1100,7 +1100,9 @@ function renderMatch() {
   const mine = matches.filter(m => user
     ? !m.sample && (m.by === user.name || (user.hid && m.helper === user.hid))
     : m.sample && !['open','done'].includes(m.status)).sort((a,b)=>b.created-a.created);
-  $('mMine').innerHTML = mine.map(m => matchRow(m, { flow: true })).join('') || emptyHTML('heart', '진행 중인 도움이 없어요');
+  /* 내 진행 건이 없으면 빈 화면 대신 예시 두 건으로 진행 단계가 어떻게 보이는지 보여 준다 */
+  const demo = user && !mine.length ? matches.filter(m => m.sample && !['open', 'done'].includes(m.status)).slice(0, 2) : [];
+  $('mMine').innerHTML = mine.map(m => matchRow(m, { flow: true })).join('') || (demo.length ? `<p class="note">아직 내 진행 건이 없어요. 아래는 예시예요.</p>${demo.map(m => matchRow(m, { flow: true })).join('')}` : emptyHTML('heart', '진행 중인 도움이 없어요'));
   if (isHelper(user)) {
     $('mForm').innerHTML = `<fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:8px">제공 가능한 도움</legend><div class="checks">${SKILLS.map(s => `<label><input type="checkbox" value="${s}" ${(meHelper()?.skills || []).includes(s) ? 'checked' : ''}>${s}</label>`).join('')}</div></fieldset><label>주로 있는 건물<select id="hNear">${placeOptions(meHelper()?.near || 'newEng')}</select></label><label>가능한 시간<input type="text" id="hTime" value="${esc(meHelper()?.time || '월·수 13:00~15:00, 금 오후')}"></label><button class="btn y">등록하기</button>`;
   }
