@@ -59,7 +59,7 @@ export function mountWay({ box, onFrom } = {}) {
 
   const $ = s => panel.querySelector(s);
   const send = (cmd, value) => frame.contentWindow?.postMessage({ bef: 'way', cmd, value }, location.origin);
-  let state = null, built = '', stepsKey = '', ready = false, pendingTo = null, pendingFrom = null;
+  let state = null, built = '', stepsKey = '', ready = false, pendingTo = null, pendingFrom = null, pendingRoute = null;
 
   panel.addEventListener('click', e => {
     const b = e.target.closest('button');
@@ -131,9 +131,12 @@ export function mountWay({ box, onFrom } = {}) {
     ready = true;
     render(e.data.state);
     if (first) {
-      if (pendingFrom && !e.data.state.from) send('from', pendingFrom);
-      if (pendingTo) send('to', pendingTo);
-      pendingFrom = pendingTo = null;
+      if (pendingRoute) showRoute(...pendingRoute);
+      else {
+        if (pendingFrom && !e.data.state.from) send('from', match(pendingFrom) || pendingFrom);
+        if (pendingTo) send('to', match(pendingTo) || pendingTo);
+      }
+      pendingFrom = pendingTo = pendingRoute = null;
     }
   });
 
@@ -142,11 +145,21 @@ export function mountWay({ box, onFrom } = {}) {
     for (const g of state?.places || []) for (const [v] of g.names) if (v && norm(v) === norm(name)) return v;
     return null;
   };
+  // A route asked for elsewhere in the app (search box, voice): set start, destination and travel mode together.
+  // from is a place name or '@me'; with '@me' the diorama follows the phone's GPS itself.
+  const showRoute = (from, to, mode) => {
+    if (mode && (state?.modes || []).some(m => m.id === mode)) send('mode', mode);
+    const f = from === '@me' ? '@me' : match(from), t = match(to);
+    if (f) send('from', f);
+    if (t) send('to', t);
+  };
   return {
     // Show a destination picked elsewhere in the app (voice, chat, timetable).
     to(name) { if (!ready) { pendingTo = name; return } const v = match(name); if (v) send('to', v) },
     // Default start: the building the app already uses as its starting point.
     from(name) { if (!ready) { pendingFrom = name; return } const v = match(name); if (v && !state.from) send('from', v) },
+    // Draw the same route the app is guiding (from the search box or voice), replacing any start already set.
+    route(from, to, mode) { if (!ready) { pendingRoute = [from, to, mode]; return } showRoute(from, to, mode) },
     get state() { return state }
   };
 }

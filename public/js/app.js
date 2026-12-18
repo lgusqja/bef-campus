@@ -412,13 +412,20 @@ async function gpsFix(ms = 2500) {
 }
 /* 가고 싶은 곳이 정해지면 "시작"을 기다리지 않고 바로 GPS로 따라가며 안내한다.
    위치를 못 잡으면 고른 출발점에서 시작하고, GPS가 잡히는 대로 경로를 벗어난 것으로 보고 현재 위치에서 다시 찾는다 */
-async function guideTo(p, card, lead = '') {
+/* 같은 길을 길 찾기 화면의 3D 디오라마에도 그린다. 현재 위치에서 출발하면 디오라마도 GPS로 따라간다.
+   디오라마는 보통·휠체어 두 가지라, 계단을 피하는 프로필(휠체어, 보행 보조, 시각장애)은 계단 없는 길로 그린다 */
+const toDiorama = (p, from) => wayReady.then(w => w?.route?.(from, p.name, prof().mode === 'short' ? 'normal' : 'wheel'));
+async function guideTo(p, card, lead = '', fromId = null) {
   navStop(); map.dest = p;
   if (!OSM) await mapReady;
-  const live = await gpsFix();
+  /* "정문에서 학림관까지"처럼 출발지를 말하면 그곳에서 계산하고, 따라가기는 "시작"이라고 할 때 켠다 */
+  if (fromId) { manualStart = true; $('startSel').value = fromId; store.set('startB', fromId) }
+  const live = fromId ? false : await gpsFix();
   const origin = live ? '' : (PL[$('startSel').value] || PL.newEng).name;
+  toDiorama(p, live ? '@me' : origin);
   const R = route(p); showRoute(R, card);
   if (!R || R.fail) return { R, text: `${lead} ${spokenRoute(R)}`.trim() };
+  if (fromId) { PENDING = { kind: 'nav', card }; return { R, live, text: `${lead} ${origin}에서 ${spokenRoute(R)} ${spokenStep(R.steps[0], R, 0)}. 시작이라고 하면 따라가요.`.replace(/\s+/g, ' ').trim() } }
   navStart(card, false, true);
   return { R, live, text: `${lead} ${spokenRoute(R)}${origin ? ` 위치를 못 잡아 ${origin}에서 출발해요.` : ''} ${spokenStep(R.steps[0], R, 0)}`.replace(/\s+/g, ' ').trim() };
 }
@@ -457,6 +464,7 @@ async function classReply(c, navigate, question) {
   const card=addMsg('chat','a',`<b>${esc(intro)}</b><p>${esc(note)} 실내 호실까지의 경로는 제공되지 않아요.</p><div class="go"><div class="go-route"></div></div>`);
   card.dataset.classRoom=c.room||dest.name;
   showRoute(R,card);
+  toDiorama(dest, $('startSel').value==='gps' && GPS ? '@me' : (PL[$('startSel').value]||PL.newEng).name);
   PENDING={kind:'nav',card};
   HIST=[...HIST,{q:question||'수업 길 안내',a:intro,dest:c.p}].slice(-6);
   card.scrollIntoView({block:'start'});
@@ -534,10 +542,11 @@ async function assist(q, box) {
     /* 가고 싶은 곳을 말하면 묻지 않고 바로 GPS로 따라가며 안내한다. 말은 지금 막힌 곳(고장·공사 등, 있을 때만), 거리·시간, 첫 행동만 */
     const fact = prof().mode === 'wheel' ? accessFor(p.id).filter(a => a.sev >= 2).map(a => a.text).join(' ') : '';
     const lead = [plan ? out.reply : (out.warnings || []).find(w => /고장|공사|통제|막혀|막힌|폐쇄|우회|점검|침수|결빙/.test(w)), fact && !String(out.reply).includes('엘리베이터') ? fact : ''].filter(Boolean).map(t => String(t).trim().replace(/[.。]*$/, '.')).join(' ');
-    const { R, live, text } = await guideTo(p, card, lead);
+    const trip = parseTrip(q, PLACES), fromId = !/지금|현재|내\s*위치|여기/.test(q) && trip?.from?.id && trip.from.id !== p.id && PL[trip.from.id] ? trip.from.id : null;
+    PENDING = null;
+    const { R, live, text } = await guideTo(p, card, lead, fromId);
     if (R && !R.fail) pipe([...lastPipe, { t: '통제 지점 반영', d: blocks().map(b => b.label).join(', ') || '없음', st: 'done' }, { t: '실제 지도로 경로 계산', d: routeSummary(R), st: 'done' }, { t: '안내 시작', d: live ? `GPS로 따라가기 (오차 약 ${gpsAcc}m)` : '위치를 못 잡아 고른 출발점에서 시작', st: 'done' }]);
     done = say(text);
-    PENDING = null;
   } else {
     if (out.intent === 'info' && p) { map.dest = p; map.focus(p.ll) }
     done = say(meters(out.reply) + (sup && out.apply ? ' 신청서 만들까요?' : ''));
