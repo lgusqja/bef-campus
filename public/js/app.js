@@ -87,7 +87,7 @@ const authPost = async body => { const r = await fetch('/api/auth', { method: 'P
 let lgToken = '';
 const lgNote = (t, bad) => { $('lgCodeNote').textContent = t; $('lgCodeNote').className = 'note' + (bad ? ' warn' : '') };
 $('lgSend').onclick = async () => {
-  const email = $('lgEmail').value.trim(); if (!email) return lgNote('학교 이메일을 먼저 적어 주세요', true);
+  const email = $('lgEmail').value.trim(); if (!email) return lgNote('이메일을 먼저 적어 주세요', true);
   $('lgSend').disabled = true; lgNote('인증 코드를 보내는 중…');
   try {
     const r = await authPost({ action: 'send', email }); if (r.token) lgToken = r.token;
@@ -837,7 +837,7 @@ const CATS_M = ['행사 동행', '수업 이동', '도서관 이용', '대필·�
 const recommend = m => recommendAll(helpers, m);
 const recommendFor = h => h ? matches.filter(m => m.status === 'open').map(m => ({ m, ...score(h, m) })).sort((a, b) => b.score - a.score) : [];
 function flowHTML(s) { const i = FLOW.findIndex(f => f[0] === s); return `<div class="flow" aria-label="진행 단계: ${FLOW[i]?.[1]}">${FLOW.map((f, j) => `<div class="${j < i ? 'on' : j === i ? 'cur' : ''}">${f[1]}</div>`).join('')}</div>` }
-function trust(h) { return h ? `<span class="badge">✓ 학교 이메일 인증</span> <span class="badge" style="border-color:var(--ink);color:var(--ink)">매너 ${h.manner.toFixed(1)}</span> <span class="badge" style="border-color:var(--ink);color:var(--ink)">봉사 ${h.hours}시간</span>` : '' }
+function trust(h) { return h ? `<span class="badge">✓ 이메일 인증</span> <span class="badge" style="border-color:var(--ink);color:var(--ink)">매너 ${h.manner.toFixed(1)}</span> <span class="badge" style="border-color:var(--ink);color:var(--ink)">봉사 ${h.hours}시간</span>` : '' }
 let mFilt = '전체';
 function matchCard(m, opts = {}) {
   const h = helpers.find(x => x.id === m.helper), mine = m.by === user?.name || (m.helper && m.helper === user?.hid);
@@ -974,7 +974,7 @@ function renderProfile() {
   const h = meHelper(), mineM = matches.filter(m => m.by === user.name || (user.hid && m.helper === user.hid));
   const done = mineM.filter(m => m.status === 'done'), ok = done.filter(m => m.approved || m.cert), wait = mineM.filter(m => m.status === 'done' && !(m.approved || m.cert)).length + mineM.filter(m => m.status === 'ended').length;
   const hrs = ok.reduce((a, m) => a + (m.hours || 0), 0), myMeet = meetups.filter(m => m.members.includes(user.name));
-  $('pfBox').innerHTML = `<div class="pf"><div class="av">${esc(user.name[0])}</div><div><h2 style="margin:0">${esc(user.name)}</h2><div class="note">${esc(user.email)} · ${isHelper(user) ? '도움을 주는 학생' : '도움이 필요한 학생'} · ${prof().label}</div><div style="margin-top:6px"><span class="badge">✓ 학교 이메일 인증</span>${h ? ` <span class="badge" style="border-color:var(--ink);color:var(--ink)">매너 ${h.manner.toFixed(1)}</span>` : ''}</div></div></div>
+  $('pfBox').innerHTML = `<div class="pf"><div class="av">${esc(user.name[0])}</div><div><h2 style="margin:0">${esc(user.name)}</h2><div class="note">${esc(user.email)} · ${isHelper(user) ? '도움을 주는 학생' : '도움이 필요한 학생'} · ${prof().label}</div><div style="margin-top:6px"><span class="badge">✓ 이메일 인증</span>${h ? ` <span class="badge" style="border-color:var(--ink);color:var(--ink)">매너 ${h.manner.toFixed(1)}</span>` : ''}</div></div></div>
   ${isHelper(user) ? `<div class="mile"><div><b>${hrs}</b><span>봉사시간</span></div><div><b>${ok.length}</b><span>마일리지 대상 활동</span></div><div><b>${wait}</b><span>승인 대기</span></div></div>
 ` : `<div class="kpi"><div><b>${done.length}</b><span>받은 도움</span></div><div><b>${myMeet.length}</b><span>함께 간 행사</span></div><div><b>${supports.filter(s => s.student === user.name).length}</b><span>편의지원 신청</span></div></div>`}
   <div class="grid2"><div class="card"><h3>${isHelper(user) ? '제공 가능한 역량' : '필요한 도움 (접근성 프로필)'}</h3><div class="checks" id="pfNeeds">${(isHelper(user) ? SKILLS : NEEDS).map(n => `<label><input type="checkbox" value="${n}" ${(isHelper(user) ? (h?.skills || user.skills) : user.needs || []).includes(n) ? 'checked' : ''}>${n}</label>`).join('')}</div>
