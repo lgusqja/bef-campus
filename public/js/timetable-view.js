@@ -6,6 +6,7 @@ import {
   measureGrid,
   minutes,
   ocrPrompt,
+  textPrompt,
   readClasses,
   upcoming,
   week,
@@ -46,8 +47,19 @@ function grid(rows) {
   return markup + '</div></div>';
 }
 
+async function detectText(text) {
+  let result;
+  try {
+    result = parseJSON(await AI.ask(textPrompt, text));
+  } catch {
+    throw Error('수업을 읽지 못했어요. AI 연결을 확인하고 다시 시도해 주세요.');
+  }
+  const rows = readClasses(result, PLACE_NAME);
+  if (!rows.length) throw Error('과목명과 요일, 시작·종료 시간을 입력해 주세요.');
+  return rows;
+}
+
 async function detect(file) {
-  if (AI.mode() === 'demo') throw Error('AI 연결을 확인하거나 수업을 직접 추가해 주세요.');
   if (file.size > 20 * 1024 * 1024) throw Error('20MB 이하의 이미지를 선택해 주세요.');
   const image = new Image();
   const url = URL.createObjectURL(file);
@@ -85,9 +97,12 @@ async function detect(file) {
 export function timetableView(get, save, route) {
   let draft = null,
     list = false,
+    expanded = false,
     editing = -1,
     request = 0;
   const rows = () => draft ?? get();
+  const retained = () => draft && $('ttPolicy').value === 'add' ? get() : [];
+  const combined = () => [...retained(), ...rows()].sort(compare);
   const form = $('ttForm'),
     fields = form.elements,
     dlg = $('ttDialog');
@@ -105,25 +120,30 @@ export function timetableView(get, save, route) {
     renderNext();
     const all = rows(),
       review = !!draft,
-      bad = all.some((c) => issue(c, all));
+      merged = combined(),
+      bad = merged.some((c) => issue(c, merged));
     const needsList = bad || all.some((c) => minutes(c.e) - minutes(c.t) < 40);
     const showList = review || list || needsList;
     $('ttReview').hidden = !review;
-    $('ttTools').hidden = review;
-    $('ttPrivacy').hidden = review;
-    $('ttHint').hidden = review;
+    const showAI = !review && (!all.length || expanded);
+    $('ttAI').hidden = !showAI;
+    $('ttToggle').hidden = review || !all.length;
+    $('ttToggle').setAttribute('aria-expanded', String(showAI));
+    $('ttToggle').textContent = showAI ? '입력 닫기' : 'AI로 추가';
+    $('ttHint').hidden = review || !all.length;
     $('ttCount').textContent = `수업 ${all.length}개 확인`;
-    $('ttCommit').textContent = get().length ? '기존 시간표 교체' : '시간표 저장';
+    $('ttPolicyLabel').hidden = !get().length;
+    $('ttCommit').textContent = !get().length ? '시간표 저장' : retained().length ? '수업 추가' : '시간표 교체';
     $('ttCommit').disabled = bad || !all.length;
-    $('ttMode').hidden = !all.length || needsList;
+    $('ttMode').hidden = review || !all.length || needsList;
     $('ttMode').textContent = list ? '주간표 보기' : '목록 보기';
     $('ttList').innerHTML = !all.length
-      ? `<p class="ttEmpty">${review ? '수업을 추가하거나 취소해 주세요.' : '시간표 사진을 올리면 요일별로 수업이 채워져요.'}</p>`
+      ? (review ? '<p class="ttEmpty">수업을 추가하거나 취소해 주세요.</p>' : '')
       : showList
         ? all
             .map((c, i) => {
-              const warning = issue(c, all) || (!c.p ? '건물 확인' : '');
-              return `<button class="ttRow" data-edit="${i}"><span>${esc(c.d || '?')}<small>${esc(c.t)}–${esc(c.e)}</small></span>
+              const warning = issue(c, merged) || (!c.p ? '건물 확인' : '');
+              return `<button class="ttRow" data-edit="${i}"><span>${esc(c.d || '?')}<small>${esc(c.t || '?')}–${esc(c.e || '?')}</small></span>
           <span>${esc(c.c || '과목명 미정')}<small>${esc(c.room || '장소 미정')}</small></span>
           ${warning ? `<strong>${esc(warning)}</strong>` : ''}<span aria-hidden="true">›</span></button>`;
             })
@@ -160,7 +180,7 @@ export function timetableView(get, save, route) {
     c.c = c.c.trim();
     c.room = [PLACE_NAME[c.p], c.room.trim()].filter(Boolean).join(' ');
     const rest = rows().filter((_, i) => i !== editing);
-    const err = issue(c, rest);
+    const err = issue(c, [...retained(), ...rest]);
     if (err) {
       $('ttError').textContent = err + ' 항목을 수정해 주세요.';
       return;
@@ -192,53 +212,82 @@ export function timetableView(get, save, route) {
     list = !list;
     render();
   };
+  $('ttPolicy').onchange = render;
+  $('ttToggle').onclick = () => {
+    expanded = !expanded;
+    $('ttProgress').textContent = '';
+    render();
+    if (expanded) $('ttText').focus();
+  };
   $('ttPick').onclick = () => $('ttFile').click();
   function busy(on) {
-    $('ttPick').disabled = $('ttAdd').disabled = on;
+    $('ttPick').disabled = $('ttAdd').disabled = $('ttParse').disabled = $('ttToggle').disabled = on;
+    $('ttText').readOnly = on;
     $('ttList').inert = on;
     $('ttNext').inert = on;
     $('ttProgress').textContent = on ? '요일별 수업과 강의실을 읽고 있어요…' : '';
     $('ttProgress').classList.toggle('busy', on);
   }
-  $('ttFile').onchange = async (e) => {
+  $('ttFile').onchange = (e) => {
     const file = e.target.files[0];
     if (!file) return;
     e.target.value = '';
+    recognize(file);
+  };
+  $('ttAI').onsubmit = (e) => {
+    e.preventDefault();
+    const text = $('ttText').value.trim();
+    if (text) recognize(null, text);
+    else $('ttText').focus();
+  };
+  async function recognize(file, text) {
+    if (AI.mode() === 'demo') {
+      $('ttProgress').textContent = 'AI 연결을 확인하거나 수업을 직접 추가해 주세요.';
+      return;
+    }
     const id = ++request;
     busy(true);
     try {
       let timer;
       const timeout = new Promise((_, reject) => {
-        timer = setTimeout(() => reject(Error('인식이 지연되고 있어요. 잠시 후 다시 선택해 주세요.')), 45000);
+        timer = setTimeout(() => reject(Error('인식이 지연되고 있어요. 잠시 후 다시 시도해 주세요.')), 45000);
       });
-      const result = await Promise.race([detect(file), timeout]).finally(() => clearTimeout(timer));
+      const result = await Promise.race([file ? detect(file) : detectText(text), timeout]).finally(() => clearTimeout(timer));
       if (id !== request) return;
       dlg.close();
       draft = result;
+      $('ttPolicy').value = file ? 'replace' : 'add';
       busy(false);
       render();
-      $('ttProgress').textContent =
-        `수업 ${result.length}개를 읽었어요.${get().length ? ' 저장하면 기존 시간표를 교체해요.' : ''}`;
+      if ($('v-timetable').classList.contains('on')) $('ttCount').focus();
     } catch (err) {
       if (id === request) {
         busy(false);
         $('ttProgress').textContent = err.message;
       }
     }
-  };
+  }
   function reset() {
     request++;
     draft = null;
+    expanded = false;
+    $('ttText').value = '';
     list = false;
     busy(false);
     dlg.close();
     render();
   }
-  $('ttDiscard').onclick = reset;
+  $('ttDiscard').onclick = () => {
+    draft = null;
+    expanded = true;
+    render();
+    $('ttText').focus();
+  };
   $('ttCommit').onclick = () => {
-    if (!draft || !draft.length || draft.some((c) => issue(c, draft))) return;
-    if (get().length && !confirm('기존 시간표를 새 시간표로 교체할까요?')) return;
-    if (!save(draft)) {
+    const merged = combined();
+    if (!draft?.length || merged.some((c) => issue(c, merged))) return;
+    if (get().length && !retained().length && !confirm('기존 시간표를 새 시간표로 교체할까요?')) return;
+    if (!save(merged)) {
       $('ttProgress').textContent = '저장 공간을 확인해 주세요.';
       return;
     }

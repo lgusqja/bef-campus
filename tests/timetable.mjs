@@ -23,6 +23,20 @@ assert.ok(issue({ ...mon, t: '11:00' }, [mon]));
 assert.equal(issue({ ...mon, t: '12:00', e: '13:00' }, [mon]), '');
 assert.deepEqual(readClasses({ classes: [] }, {}), []);
 
+// 자연어로 입력한 수업의 요일과 시각을 정규화하고 기존 수업과의 충돌을 확인한다.
+const textRows = readClasses({ classes: [
+  { d: '수요일', t: '9:30', e: '11:00', c: '예제 과목 C', building: '신공학관', room: '6101호' },
+  { d: '월요일', t: '9:30', e: '11:00', c: '예제 과목 C', building: '신공학관', room: '6101호' },
+] }, { newEng: '신공학관' });
+assert.deepEqual(textRows.map(r => r.d), ['월', '수']);
+assert.equal(textRows[0].t, '09:30');
+assert.equal(textRows[0].p, 'newEng');
+assert.equal(issue(textRows[0], [...textRows, mon]), '시간 겹침');
+assert.equal(issue(textRows[0], textRows), '');
+const incomplete = readClasses({ classes: [{ d: '월', t: '10:00', c: '예제 과목 D' }] }, {});
+assert.equal(incomplete[0].e, '');
+assert.equal(issue(incomplete[0], []), '시간 확인');
+
 const width = 620,
   height = 640,
   data = new Uint8ClampedArray(width * height * 4);

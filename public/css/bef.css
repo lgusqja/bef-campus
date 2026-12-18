@@ -84,7 +84,7 @@ footer{font-size:13px;color:var(--mute);line-height:1.7}
   .logo small{display:none}
   #meName{display:none}#meBtn{padding:8px}
   nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-  nav.tabs .hin{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+  nav.tabs .hin{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
   nav.tabs button{flex-direction:column;gap:4px;font-size:12px;font-weight:600;padding:8px 2px 8px;min-height:58px;justify-content:center}
   nav.tabs button[aria-selected=true]{color:var(--brand-text)}
   .shell2{padding:20px 16px 150px;display:grid;gap:20px}
@@ -191,7 +191,7 @@ h2.sec{font-size:18px;margin-bottom:12px}
 .rec{display:grid;gap:8px;margin-top:8px}
 .rec .h{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border-radius:16px;padding:12px 16px}
 .rec .sc{font-weight:700;font-size:24px;color:var(--brand-text)}
-.av2,.pf .av{width:42px;height:42px;border-radius:50%;background:var(--brand-soft);color:var(--brand-text);display:grid;place-items:center;font-weight:700}
+.av2{width:42px;height:42px;border-radius:50%;background:var(--brand-soft);color:var(--brand-text);display:grid;place-items:center;font-weight:700}
 .qa{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:20px}
 @media(max-width:620px){.qa{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .qa button{border:0;background:var(--surface);box-shadow:var(--sh);border-radius:16px;font-weight:700;padding:16px 12px;min-height:76px;color:var(--ink)}
@@ -203,14 +203,82 @@ h2.sec{font-size:18px;margin-bottom:12px}
 .fact a{font-size:12px;white-space:nowrap}
 
 /* ---------- 내 활동 ---------- */
-.pf{display:flex;gap:16px;align-items:center;margin-bottom:20px}
-.pf .av{width:64px;height:64px;font-size:28px}
-.kpi,.mile{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
-.kpi div{background:var(--surface);border-radius:16px;padding:16px 20px;box-shadow:var(--sh)}
-.kpi b,.mile b{display:block;font-size:28px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
-.kpi span{font-size:13px;color:var(--mute)}
-.mile{background:var(--brand);color:var(--brand-ink);border-radius:20px;padding:24px}
-.mile span{font-size:13px;opacity:.75;font-weight:600}
+#pfBox{display:grid;gap:16px}
+#pfBox .btn,.pfLogout,.pfEdit,#pfDialog button,#pfDialog .checks label,#v-profile .setcard button{min-height:44px}
+.pfLogout,.pfEdit,.pfEmpty button{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:none;background:none;color:var(--mute);font-weight:600;font-size:14px;border-radius:var(--r-sm)}
+.pfLogout:hover,.pfEdit:hover{color:var(--ink);background:var(--card)}
+#pfMobileOut{display:none}
+.pfIdentity,.pfRecord,#pfTimetable{display:flex;align-items:center;gap:16px}
+.pfAvatar{flex:none;display:grid;place-items:center;width:62px;height:62px;font-size:26px;border-radius:50%;background:var(--brand);color:var(--brand-ink);font-weight:800}
+.pfAvatar svg{width:28px}
+.pfName,.pfRecord>div,#pfTimetable>span:nth-child(2){flex:1}
+.pfName p,.pfRecord small,#pfTimetable small,#pfTimetable b+span{display:block;color:var(--mute);font-size:14px;line-height:1.5}
+.pfName h2{font-size:23px}
+.pfName p{margin-top:4px}
+.pfRating{display:inline-flex;align-items:center;gap:3px;font-size:15px;font-weight:700}
+.pfRating svg{width:19px;color:var(--brand)}
+.pfEdit{padding:0 12px;color:var(--ink);background:var(--card);flex:none}
+.pfEdit svg,.pfSettings svg{width:19px}
+.pfEdit:hover{background:var(--line)}
+.pfStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);margin:22px 0 0;padding-top:20px}
+.pfStats div{display:flex;flex-direction:column-reverse;align-items:center;justify-content:flex-end;gap:4px;text-align:center}
+.pfStats div+div{border-left:1px solid var(--line)}
+.pfStats dd{margin:0;font-size:26px;line-height:1.25;font-weight:750;font-variant-numeric:tabular-nums}
+.pfStats dt{font-size:14px;color:var(--mute);font-weight:600}
+#pfTimetable{background:var(--surface);border:0;border-radius:var(--r);box-shadow:var(--sh);padding:18px 24px;text-align:left}
+#pfTimetable:hover{box-shadow:inset 0 0 0 1px var(--brand)}
+#pfTimetable b{display:block;font-size:18px}
+#pfTimetable small,.pfEmpty button{color:var(--brand-text);font-weight:700}
+#pfTimetable>svg,.pfEmpty svg{width:18px}
+.pfIcon{display:grid;place-items:center;width:42px;height:42px;flex:none;background:var(--brand-soft);color:var(--brand-text);border-radius:var(--r-sm)}
+.pfIcon svg{width:22px}
+.pfHistory h2{margin-bottom:12px}
+.pfFilters{display:flex;gap:18px;border-bottom:1px solid var(--line)}
+.pfFilters button{min-height:44px;background:none;border:none;border-bottom:3px solid transparent;color:var(--mute);font-size:15px;font-weight:650;padding:0 2px}
+.pfFilters button[aria-pressed=true]{color:var(--ink);border-color:var(--brand)}
+.pfRecord{padding:16px 0}
+.pfRecord .pfIcon{color:var(--mute);background:var(--card)}
+.pfRecord .status{white-space:normal;max-width:32%;text-align:center}
+.pfRecord+.pfRecord{border-top:1px solid var(--line)}
+.pfRecord:last-child{padding-bottom:0}
+.pfEmpty{padding-top:24px;text-align:center;font-size:15px;color:var(--mute)}
+.pfSettings.card{margin-top:16px;padding:0 24px}
+.pfSettings summary{display:flex;align-items:center;gap:10px;cursor:pointer;min-height:64px;font-weight:700;list-style:none}
+.pfSettings summary::-webkit-details-marker{display:none}
+.pfSettings summary::after{content:'';width:8px;height:8px;transform:rotate(45deg);border:solid var(--mute);border-width:0 2px 2px 0;margin:0 6px 4px auto}
+.pfSettings[open] summary::after{transform:rotate(225deg);margin-bottom:-4px}
+body:has(#v-profile.on,#v-jobs.on,#v-timetable.on) .subnav button[aria-selected=false]{color:var(--mute)}
+@media(min-width:861px){
+  .rail{overflow-y:auto}
+  .rail .logo{gap:9px;padding-inline:4px}
+  .rail .logo small{font-size:10px}
+  .rail .logo .mk{flex:none}
+  body:not(.guest) .account-actions{gap:2px}
+}
+@media(max-width:860px){
+  #pfOut{display:none}
+  #pfMobileOut{display:flex;margin:4px 0 -8px;padding:0 6px}
+}
+@media(max-width:560px){
+  body:has(#v-profile.on,#v-jobs.on,#v-timetable.on) .subnav{gap:16px;margin:0 0 16px}
+  body:has(#v-profile.on,#v-jobs.on,#v-timetable.on) .subnav button{font-size:clamp(18px,5.8vw,24px)}
+  #pfBox{gap:12px}
+  #pfBox .card,#pfTimetable{padding:18px 16px}
+  .pfSettings.card{padding:0 16px;margin-top:12px}
+  .pfIdentity,.pfRecord,#pfTimetable{gap:10px}
+  .pfIdentity .btn{padding-inline:12px;flex:none}
+  .pfAvatar{width:46px;height:46px;font-size:20px}
+  .pfName h2{font-size:19px}
+  .pfName p,.pfRecord small,.pfStats dt{font-size:13px}
+  .pfStats{margin-top:14px;padding-top:16px}
+  .pfStats dd{font-size:23px}
+  .pfFilters{justify-content:space-between;gap:4px}
+  .pfFilters button{font-size:14px;min-width:44px}
+  .pfEdit{width:44px}
+  .pfEdit span{display:none}
+  .pfRecord .pfIcon{display:none}
+  #pfDialog .dbody{padding:20px 16px}
+}
 .setcard{display:grid;gap:4px}
 .setcard h3{margin-bottom:8px}
 .setcard .rowline{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)}
@@ -351,9 +419,6 @@ table.t tr:last-child td{border-bottom:0}
 }
 .card h3{margin-bottom:12px}
 .card h3+.note{margin-top:-6px;margin-bottom:12px}
-#pfBox .grid2{margin-bottom:12px}
-#pfBox .card+.card,#pfBox .card{margin-bottom:0}
-#pfBox>.card{margin-top:12px}
 .logo small{white-space:nowrap}
 
 /* ================= 2차 UX: 설명 없이 읽히는 화면 ================= */
@@ -421,7 +486,6 @@ dialog.sheet .dbody{padding:24px 24px 28px;gap:20px}
 .mc{padding:20px;gap:8px}
 .mc h3{font-size:18px}
 .mc>.row:empty,.recbox:empty{display:none}
-.pf{margin:4px 0 20px}
 .shell2 h1:not(.hello){margin-bottom:20px}
 .pagehead h1{margin-bottom:0!important}
 #v-assist h1{display:none}
@@ -464,7 +528,7 @@ body:not(.vmode-on) .vtoggle{top:auto;right:auto;left:16px;bottom:88px;backgroun
 /* 닫기 버튼은 글자 대신 선 아이콘 */
 .x svg{width:18px;height:18px;display:block}
 body{word-break:keep-all;overflow-wrap:anywhere}
-.kpi b,.count,.erow .date,td{font-variant-numeric:tabular-nums}
+.count,.erow .date,td{font-variant-numeric:tabular-nums}
 
 /* 길 찾기 입력: 입력창 안 오른쪽에 작은 마이크와 보내기 */
 .ask2{display:flex;align-items:center;gap:4px;background:var(--surface);border-radius:16px;box-shadow:var(--sh);padding:8px 8px 8px 20px;margin-bottom:8px}
@@ -495,8 +559,6 @@ h2.sec{font-size:20px}
 .card h3{margin-bottom:12px}
 .card b{font-weight:600}
 .note{font-size:14px}
-.pf h2{font-size:24px}
-.kpi span,.mile span{font-size:13px;font-weight:500}
 /* 설정 줄: 이름은 모두 같은 크기. 오른쪽 조절 버튼은 각자 원래 모양 */
 .setcard h3{margin-bottom:4px}
 .setcard .rowline{min-height:64px;padding:12px 0}
@@ -529,9 +591,26 @@ a.link{font-size:13px;color:var(--mute);text-decoration:none}
 #ttNext h2{margin:4px 0}
 #ttNext p,#ttHint{color:var(--mute);font-size:15px}
 #ttNext button,#ttTools button{padding:10px 14px;flex:none}
-#ttTools{margin:22px 0 8px;justify-content:space-between}
+#ttTools{margin:0 0 16px}
+#ttNext:not([hidden])+#ttTools{margin-top:16px}
+#ttMode{margin-left:auto}
+#ttAI{display:grid;gap:14px}
+#ttAI h2{display:flex;align-items:center;gap:8px}
+#ttAI h2 svg{width:24px;color:var(--brand-text)}
+#ttAI .row{justify-content:space-between}
+#ttAI textarea{min-height:134px;padding:16px}
+#ttAI .note{font-size:13px}
+#ttPolicyLabel{margin-bottom:14px}
+#pfDialog .x,#ttDialog .x{width:44px}
+@media(max-width:560px){
+  #ttAI,#ttReview{padding:18px 16px}
+  #ttAI button,#ttReview button{font-size:15px;padding:10px 12px}
+  #ttAI .row button{flex:1;padding-inline:4px}
+  #ttTools{gap:5px}
+  #v-timetable #ttTools button{padding:8px;font-size:13px}
+  #ttNext{padding:16px}
+}
 #ttTools .alt{background:var(--surface)}
-#ttNext:not([hidden])+#ttTools #ttPick{background:var(--surface);color:var(--ink)}
 #ttProgress:not(:empty),#ttReview{margin:18px 0;color:var(--brand-text);font-weight:600}
 #ttProgress.busy:before{content:'';display:inline-block;width:12px;height:12px;border:2px solid var(--brand);border-right-color:transparent;border-radius:50%;margin-right:8px;animation:ttSpin .8s linear infinite}
 @keyframes ttSpin{to{transform:rotate(360deg)}}
@@ -566,7 +645,7 @@ a.link{font-size:13px;color:var(--mute);text-decoration:none}
 .ttBlock small{margin-top:auto}
 .ttBlock.tone1{--tone:var(--blue)}.ttBlock.tone2{--tone:var(--ok)}.ttBlock.tone3{--tone:var(--red)}.ttBlock.tone4{--tone:var(--warn)}
 @media(max-width:520px){
-  .ttGrid{--hour:82px;font-size:13px;grid-template-columns:26px repeat(var(--days),minmax(56px,1fr))}
+  .ttGrid{--hour:82px;font-size:13px;grid-template-columns:26px repeat(var(--days),minmax(52px,1fr))}
   .ttBlock{padding:5px 3px}.ttBlock small{display:none}
   .ttRow{gap:7px;padding:14px 0}
   .ttRow>span:first-child{flex-basis:84px}
