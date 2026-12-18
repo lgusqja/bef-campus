@@ -1,3 +1,9 @@
+import { jobCommand } from './jobs.js';
+import { jobView } from './job-view.js';
+import { volunteerCommand } from './volunteers.js';
+import { volunteerView } from './volunteer-view.js';
+import { campusClock, classCommand, upcoming, week } from './timetable.js';
+import { timetableView } from './timetable-view.js';
 /* 베프캠퍼스 사용자 앱 */
 import { $, esc, store, uid, DAYS, nowHM, ago, fmtDate, onBus, emit, DB, PROFILES, NEEDS, SKILLS, getUser, setUser, isHelper, voice, say, hush, toast, S, AI, saveSettings, pipe, run, lastPipe, shrink, toImg, placeOptions, PLACE_NAME, DIORAMA_VIEW } from './core.js';
 import { PLACES, PL, OSM, loadCampus, createMap, routeTo, routeSummary, MODE_LABEL, dist, source, buildBlocks, offRoute, routePoints, buildingAt } from './map.js';
@@ -10,7 +16,17 @@ import { score, recommend as recommendAll, FLOW, NEED2SKILL } from './matchcore.
 let user = getUser();
 if (user?.id?.startsWith('demo-') || user?.sample) { localStorage.removeItem('bef.user'); localStorage.removeItem('bef.timetable'); user = null }   /* 예전 버전의 예시 계정은 로그아웃 */
 let reports = DB.load('reports'), matches = DB.load('matches'), helpers = DB.load('helpers'), supports = DB.load('supports'), posts = DB.load('posts'), sos = DB.load('sos'), closures = DB.load('closures') || [], meetups = DB.load('meetups') || [];
-let TT = (store.get('timetable', null) || []);
+// 기존 시간표는 현재 사용자에게 한 번만 이관하고, 이후 게스트와 계정별로 구분한다.
+const ttKey = () => user?.email ? 'timetable.' + user.email.toLowerCase() : 'timetable.guest';
+function savedClasses() {
+  const value = store.get(ttKey(), []);
+  return Array.isArray(value) ? value : [];
+}
+if (store.get(ttKey(),null) === null && store.get('timetable',null)) {
+  store.set(ttKey(),store.get('timetable',[]));
+  if (store.get(ttKey(),null)) localStorage.removeItem('bef.timetable');
+}
+let TT = savedClasses();
 const reload = () => { reports = DB.load('reports'); matches = DB.load('matches'); helpers = DB.load('helpers'); supports = DB.load('supports'); posts = DB.load('posts'); sos = DB.load('sos'); closures = DB.load('closures') || []; meetups = DB.load('meetups') || [] };
 const openReps = () => reports.filter(r => r.open);
 const myType = () => user?.type || store.get('gtype', 'wheel');
@@ -36,12 +52,17 @@ document.querySelectorAll('dialog.sheet').forEach(d => d.addEventListener('click
 
 /* ================= 공통: 탭, 헤더 ================= */
 /* 아래 탭은 5개 묶음이고, 묶음 안에 하위 화면이 있으면 위쪽에 작은 전환 버튼을 띄운다 */
-const GROUPS = { home: [['home', '홈']], together: [['together', '행사']], help: [['match', '도움'], ['support', '편의지원']], way: [['assist', '길 찾기'], ['eye', '카메라'], ['report', '제보']], me: [['profile', '내 활동']] };
+const GROUPS = { home: [['home', '홈']], together: [['together', '행사']], help: [['match', '도움'], ['volunteer', '교외 봉사'], ['support', '편의지원']], way: [['assist', '길 찾기'], ['eye', '카메라'], ['report', '제보']], me: [['profile', '내 활동'], ['timetable', '시간표'], ['jobs', '채용정보']] };
 const VIEWS = Object.values(GROUPS).flat().map(x => x[0]);
 const groupOf = v => Object.keys(GROUPS).find(g => GROUPS[g].some(x => x[0] === v)) || 'home';
-function tab(v) {
+const volunteers = volunteerView(() => TT);
+const jobs = jobView();
+function tab(v, filters) {
   if (GROUPS[v]) v = GROUPS[v][0][0];
   const g = groupOf(v);
+  if (v === 'timetable') schedule.render();
+  if (v === 'profile') renderProfile();
+  if (v === 'home') renderHome();
   document.querySelectorAll('nav.tabs [role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.g === g));
   document.querySelectorAll('section.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   const subs = GROUPS[g]; $('subnav').hidden = subs.length < 2; document.body.classList.toggle('has-sub', subs.length > 1);
@@ -51,6 +72,8 @@ function tab(v) {
   const way = g === 'way', was = document.body.classList.contains('g-way'); document.body.classList.toggle('g-way', way);
   if (way && !was && typeof map !== 'undefined') requestAnimationFrame(() => { if (map.route && !map.route.fail) map.fitRoute(map.route); else map.fit() });
   window.scrollTo({ top: 0 });
+  if (v === 'volunteer') return volunteers.show(filters);
+  if (v === 'jobs') return jobs.show(filters);
 }
 document.querySelector('nav.tabs').onclick = e => { const b = e.target.closest('[role=tab]'); if (b) tab(b.dataset.g) };
 $('subnav').onclick = e => { const b = e.target.closest('[data-sv]'); if (b) tab(b.dataset.sv) };
@@ -69,6 +92,7 @@ $('voiceBtn').onclick = () => { voice.set(!voice.on); syncVoice() };
 syncVoice();
 $('meBtn').onclick = () => user ? tab('profile') : openLogin();
 function syncHeader() {
+  $('pfOut').hidden = !user;
   $('meAv').textContent = user?.name?.[0] || ''; $('meAv').hidden = !user; $('meName').textContent = user ? user.name : '회원가입'; document.body.classList.toggle('guest', !user); $('inBtn').hidden = !!user; $('meBtn').setAttribute('aria-label', user ? '내 활동' : '회원가입 또는 로그인');
   $('prof').value = myType(); $('aiStat').textContent = AI.checking ? '확인 중' : AI.mode() === 'demo' ? 'AI 미연결 · 다시 시도' : 'AI 연결됨'; $('aiStat').classList.toggle('demo', AI.mode() === 'demo'); $('aiStat').title = AI.label(); $('pModel').textContent = AI.label();
   $('sRep').textContent = openReps().length; $('sAi').textContent = AI.stats.calls; $('sMs').textContent = AI.stats.ms ? (AI.stats.ms / 1000).toFixed(1) + '초' : '-';
@@ -103,7 +127,12 @@ $('signinForm').onsubmit = e => {
   user = u; if (user.hid && !helpers.some(h => h.id === user.hid)) { helpers.push({ id: user.hid, name: user.name, dept: '동국대학교', skills: user.skills || [], manner: 5, hours: 0, done: 0, rate: 1, verified: false, near: 'newEng' }); DB.save('helpers', helpers) }
   $('signin').close(); finishLogin();
 };
-function finishLogin() { setUser(user); voice.set(user.type !== 'deaf'); syncVoice(); $('login').close(); syncHeader(); renderAll(); syncV(); say(`${user.name}님, 베프캠퍼스에 오신 걸 환영해요.` + (user.type === 'blind' ? ' 화면 어디든 누른 채로 말하고, 다 말하면 손을 떼세요. 뭐 할 수 있어, 라고 물으면 할 수 있는 일을 알려 드려요.' : '')) }
+function finishLogin() {
+  if(TT.length && store.get(ttKey(),null)===null && confirm('이 브라우저의 비회원 시간표를 내 계정으로 옮길까요?')) {
+    store.set(ttKey(),TT);
+    if(store.get(ttKey(),null)) localStorage.removeItem('bef.timetable.guest');
+  }
+  setUser(user); switchAccount(); voice.set(user.type !== 'deaf'); syncVoice(); $('login').close(); syncHeader(); renderAll(); syncV(); say(`${user.name}님, 베프캠퍼스에 오신 걸 환영해요.` + (user.type === 'blind' ? ' 화면 어디든 누른 채로 말하고, 다 말하면 손을 떼세요. 뭐 할 수 있어, 라고 물으면 할 수 있는 일을 알려 드려요.' : '')) }
 
 /* ================= 홈 ================= */
 const ICON = {
@@ -112,8 +141,33 @@ const ICON = {
   doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M14 3v5h5"/></svg>',
   warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/></svg>',
 };
-const todayTT = () => { const d = DAYS[new Date().getDay()]; const t = TT.filter(c => !c.d || c.d === d).sort((a, b) => a.t.localeCompare(b.t)); return t };
-const nextClass = () => { const n = nowHM(), t = todayTT(); const c = t.find(c => c.e > n); return c ? { ...c, when: c.t } : t[0] ? { ...t[0], when: '내일 ' + t[0].t } : null };
+const todayTT = () => TT.filter(c => c.d === week[campusClock().day]).sort((a,b)=>a.t.localeCompare(b.t));
+const nextClass = () => upcoming(TT);
+const schedule = timetableView(()=>TT, rows=>{
+  try { localStorage.setItem('bef.' + ttKey(),JSON.stringify(rows)) }
+  catch { return false }
+  TT=rows;
+  renderHome();
+  return true;
+}, c=>afterReply(classReply(c,true)));
+// 도우미용 설정으로 교체된 폼을 계정 전환 시 원래의 도움 요청 양식으로 복원한다.
+const requestFormMarkup = $('mForm').innerHTML;
+function switchAccount() {
+  $('mDlg').close();
+  $('mForm').innerHTML = requestFormMarkup;
+  $('mRec').replaceChildren();
+  $('pfDialog').close();
+  $('pfForm').reset();
+  $('pfNeeds').replaceChildren();
+  activityType = '전체';
+  TT=savedClasses();
+  schedule.reset();
+  if ($('v-volunteer').classList.contains('on')) volunteers.render();
+  if(routeCard?.dataset.classRoom) { navStop(); ROUTE=null; map.route=null; map.dest=null; map.draw() }
+  PENDING=null;
+  $('chat').replaceChildren();
+  HIST=[];
+}
 /* 홈: 인사, 말하기 버튼, 지금 알아 둘 것 몇 줄, 큰 메뉴 카드. 피드는 두지 않는다 */
 /* 학사일정: 동국대 학사일정 페이지를 한 번 가져와 저장해 둔 것(public/data/academic.json). 실시간 연동이 아니다 */
 let ACAD = { items: [] };
@@ -137,9 +191,9 @@ function renderHome() {
     ? tile('helplist', 'heart', '도와주기', nOpen ? `요청 ${nOpen}건` : '요청 보기', 1) + tile('way', 'map', '길 찾기', WAYSUB[myType()] || '나에게 맞는 길')
     : tile('newhelp', 'heart', '도움 요청', '동행 · 대필 · 읽기', 1) + tile('way', 'map', '길 찾기', WAYSUB[myType()] || '나에게 맞는 길');
   const rows = [];
-  const mine = matches.filter(m => m.status !== 'done' && m.status !== 'open' && (m.by === user?.name || (user?.hid && m.helper === user.hid)));
+  const mine = matches.filter(m => !m.sample && m.status !== 'done' && m.status !== 'open' && (m.by === user?.name || (user?.hid && m.helper === user.hid)));
   if (mine.length) rows.push(`<button data-go="match" data-seg="mine"><span class="dot"></span><span><b>${esc(mine[0].title)}</b><small>${FLOW.find(f => f[0] === mine[0].status)[1]} 단계${mine.length > 1 ? ` · 외 ${mine.length - 1}건` : ''}</small></span>${IC.chev}</button>`);
-  const c = nextClass(); if (c && !isHelper(user)) rows.push(`<button data-nav="${esc(c.p)}"><span class="dot b"></span><span><b>${esc(c.c)}</b><small>${esc(c.when)} · ${esc(c.room)}</small></span>${IC.chev}</button>`);
+  const c = nextClass(); if (c) rows.push(`<button data-next-class><span class="dot b"></span><span><b>${esc(c.c)}</b><small>${esc(c.when)} · ${esc(c.room)}</small></span>${IC.chev}</button>`);
   $('homeStatus').innerHTML = rows.join(''); $('homeStatus').hidden = !rows.length;
   const ev = recMeetups().slice(0, 3);
   renderAcad('homeAcad', 'homeAcadH', 3);
@@ -153,7 +207,7 @@ $('v-home').addEventListener('click', e => {
   if (b.dataset.act === 'helplist') { tab('match'); showSeg('mx', 'mx-', 'find'); return }
   if (b.dataset.act === 'way') return tab('assist');
   if (b.dataset.act === 'newevent') return openEventForm();
-  if (b.dataset.nav) { tab('assist'); navTo(PL[b.dataset.nav]); return }
+  if (b.hasAttribute('data-next-class')) return afterReply(classReply(nextClass(),true));
   if (b.dataset.go) { tab(b.dataset.go); if (b.dataset.seg) showSeg('mx', 'mx-', b.dataset.seg) }
 });
 
@@ -270,7 +324,7 @@ function demoAssist(q, docs, plan) {
   const hit = (/거기|그 ?건물|그곳/.test(q) && last?.dest && PL[last.dest]) || PLACES.slice().sort((a, b) => b.name.length - a.name.length).find(p => q.includes(p.name) || q.includes(p.name.replace(/관$/, '')) || (p.name.length > 3 && q.includes(p.name.replace(/[A-Z0-9]$/, '')))) || (al && PL[ALIAS[al]]) || null;
   if (/수업|강의실|다음 ?교시/.test(q) && !RE_SUP.test(q)) { const c = nextClass(); if (c && PL[c.p]) return mk(PL[c.p], `다음 수업은 ${c.when} ${c.c}, ${c.room}이에요.`) }
   if (/고장|제보|막혔|공사/.test(q)) return { ...base, reply: '제보 화면을 열게요. 사진과 설명을 올리면 다른 학생들의 경로가 바로 그 지점을 피해 가요.', intent: 'report' };
-  if (/축제|공연|행사|특강|체육대회|전시|콘서트/.test(q)) { const ms = recMeetups().slice(0, 2); return { ...base, reply: ms.length ? `곧 열리는 행사는 ${ms.map(x => `${x.m.title}(${PLACE_NAME[x.m.place]}, ${isBF(x.m) ? '배리어프리 행사' : ACC_LABEL[x.a]})`).join(', ')}예요. 가고 싶으면 행사 카드에서 '가고 싶어요'를 누르면 동행해 줄 학생과 이어져요.` : '지금 등록된 학교 행사가 없어요.', intent: 'together' } }
+  if (/축제|공연|행사|특강|체육대회|전시|콘서트/.test(q)) { const ms = recMeetups().slice(0, 2); return { ...base, reply: ms.length ? `곧 열리는 행사는 ${ms.map(x => `${x.m.sample?'예시 행사, ':''}${x.m.title}(${PLACE_NAME[x.m.place]}, ${isBF(x.m) ? '배리어프리 행사' : ACC_LABEL[x.a]})`).join(', ')}예요. 가고 싶으면 행사 카드에서 '가고 싶어요'를 누르면 동행해 줄 학생과 이어져요.` : '지금 등록된 학교 행사가 없어요.', intent: 'together' } }
   if (/동행|도와줄|도우미 ?(구|찾|필요)|대필|데려다|같이 ?가/.test(q)) return { ...base, reply: '도움 요청을 쓰면 AI가 잘 맞는 학생을 추천해요. 도와준 학생은 센터 승인 후 봉사시간으로 인정받아요.', intent: 'match' };
   if (/앞에|카메라|보여 ?줘|읽어/.test(q)) return { ...base, reply: '카메라 눈을 켤게요. 휴대폰을 앞으로 들고 찍기를 누르세요.', intent: 'camera' };
   if (RE_SUP.test(q) && docs[0] && !(hit && /가는 ?길|어디|안내/.test(q))) {
@@ -299,13 +353,56 @@ function routeHTML(R) {
   const reps = openReps().filter(x => x.place === R.dest.id);
   return `<div class="route"><div class="sum">${esc(routeSummary(R))}</div>${R.avoided.length ? `<div class="tags">${R.avoided.map(b => `<span class="r">우회: ${esc(b.label)} · ${b.src}</span>`).join('')}</div>` : ''}${reps.length ? `<div class="warn">${reps.map(r => esc(r.cat + ': ' + r.advice)).join('<br>')}</div>` : ''}${accessFor(R.dest.id).map(a => `<div class="fact"><b>${esc(a.cat)}</b> ${esc(a.text)}${a.advice ? ' <b>' + esc(a.advice) + '.</b>' : ''} <a href="${SRC_A.url}" target="_blank" rel="noopener">${SRC_A.name} ${SRC_A.date}</a></div>`).join('')}<ol>${R.steps.map((s, i) => `<li data-i="${i}">${esc(s.t)}</li>`).join('')}</ol>${modeBtns(R.mode)}<div class="row" style="margin-top:8px"><button class="btn sm" data-go="start">안내 시작</button><button class="btn alt sm" data-go="sim">미리 걸어 보기</button><button class="btn alt sm" data-go="stop">끝</button>${DIORAMA_VIEW[R.dest.id] ? `<button class="btn alt sm" data-go="3d">3D</button>` : ''}<button class="btn alt sm" data-go="match">동행 요청</button></div><div class="note navstat" aria-live="polite"></div></div>`;
 }
-function showRoute(R, card) { ROUTE = R; stepIdx = -1; routeCard = card; map.route = R; map.stepAt = null; map.dest = R?.dest || map.dest; const box = card?.querySelector('.go-route'); if (box) box.innerHTML = routeHTML(R); if (R && !R.fail) map.fitRoute(R); else map.draw() }
+function showRoute(R, card) {
+  if (routeCard && routeCard !== card) {
+    routeCard.querySelectorAll('.go-route button').forEach(b=>b.disabled=true);
+    if(PENDING?.card===routeCard) PENDING=null;
+  }
+  ROUTE = R; stepIdx = -1; routeCard = card; map.route = R; map.stepAt = null; map.dest = R?.dest || map.dest; const box = card?.querySelector('.go-route'); if (box) box.innerHTML = routeHTML(R); if (R && !R.fail) map.fitRoute(R); else map.draw() }
 function navTo(p) {
   if (!p) return; tab('assist'); navStop();
   const card = addMsg('chat', 'a', `<div>${esc(p.name)}으로 안내할게요.</div><div class="go"><b>${esc(p.name)}까지 길 안내</b><div class="go-route"></div></div>`);
   const R = route(p); showRoute(R, card); HIST = [...HIST, { q: p.name + ' 가는 길', a: routeSummary(R), dest: p.id }].slice(-6);
   pipe([{ t: '목적지 선택', d: p.name, st: 'done' }, { t: '통제 지점 반영', d: blocks().map(b => b.label).join(', ') || '없음', st: 'done' }, { t: '실제 지도로 경로 계산', d: R && !R.fail ? routeSummary(R) : '경로를 찾지 못했어요', st: 'done' }]);
   say(R && !R.fail ? routeSummary(R) : `${p.name} 위치를 지도에 표시했어요.`);
+}
+// 수업 선택은 서울 시각과 저장된 시간표만 사용한다. 실내 호실을 지도 좌표로 추정하지 않는다.
+async function classReply(c, navigate, question) {
+  hush();
+  PENDING=null;
+  tab('assist');
+  if(question) addMsg('chat','u',esc(question));
+  const tell=(text,link=false)=>{
+    const card=addMsg('chat','a',esc(text)+(link?'<div><button class="btn alt" data-jump="timetable">내 시간표 열기</button></div>':''));
+    card.scrollIntoView({block:'nearest'});
+    return say(text);
+  };
+  if(!c) return tell('등록한 수업이 없어요. 내 시간표에서 사진을 불러오거나 수업을 추가해 주세요.',true);
+  const when=(c.when||c.d+'요일 '+c.t).replace(/(\d+):(\d+)/,(_,h,m)=>Number(h)+'시'+(+m?' '+Number(m)+'분':''));
+  const intro=`${when}에 ${c.c} 수업이 있어요.${c.room?' 장소는 '+c.room+'입니다.':''}`;
+  if(!navigate) return tell(intro);
+  const dest=PL[c.p];
+  if(!dest) return tell(intro+' 내 시간표에서 이 수업의 건물을 먼저 선택해 주세요.',true);
+  navStop();
+  if(!manualStart) startGPS(true);
+  if(!OSM) await mapReady;
+  if(!manualStart && gpsOn && !GPS) {
+    for(let i=0;i<10 && gpsOn && !GPS;i++) await new Promise(resolve=>setTimeout(resolve,150));
+  }
+  if(!dest.ll) return tell(intro+' 지도에서 이 건물의 위치를 확인할 수 없어요.');
+  const R=route(dest);
+  if(!R || R.fail) return tell(intro+' 현재 출발점에서 연결되는 경로를 찾지 못했어요. 출발지를 확인해 주세요.');
+  const origin=$('startSel').value==='gps' && GPS ? '현재 위치' : (PL[$('startSel').value]||PL.newEng).name;
+  const note=`${origin}에서 ${R.partial?dest.name+' 근처':'건물 입구'}까지 안내해요.`;
+  const card=addMsg('chat','a',`<b>${esc(intro)}</b><p>${esc(note)} 실내 호실까지의 경로는 제공되지 않아요.</p><div class="go"><div class="go-route"></div></div>`);
+  card.dataset.classRoom=c.room||dest.name;
+  showRoute(R,card);
+  PENDING={kind:'nav',card};
+  HIST=[...HIST,{q:question||'수업 길 안내',a:intro,dest:c.p}].slice(-6);
+  card.scrollIntoView({block:'start'});
+  const summary=R.partial||R.through||R.avoided?.length ? routeSummary(R).replace(/(\d+)m/g,'$1미터') : `약 ${Math.round(R.total)}미터, ${R.min}분 걸려요.${R.nSteps?' 계단이 있어요.':''}${R.nRoad?' 차도를 지나요.':''}`;
+  const prompt = GPS && gpsAcc<=60 ? '출발하려면 시작이라고 말해 주세요.' : '미리 보려면 미리 보기라고 말해 주세요.';
+  return say(`${intro} ${note} ${summary} ${prompt}`);
 }
 /* 모델을 부르지 않고 바로 처리하는 짧은 명령 */
 function quickCommand(q) {
@@ -341,7 +438,11 @@ async function whereAmI() {
 }
 function openWhere() { tab('eye'); setCamMode('where'); say('여기 어디야 모드예요. 건물 간판이나 안내판이 보이게 찍어 주세요.').then(() => { if (stream) $('snap').click() }) }
 async function assist(q, box) {
-  q = (q || '').trim(); if (!q) return; hush(); if (!manualStart) startGPS(true);
+  q = (q || '').trim(); if (!q) return;
+  const intent=classCommand(q);
+  if(intent==='open') { tab('timetable'); return afterReply(say('내 시간표를 열었어요.')) }
+  if(intent) return afterReply(classReply(nextClass(),intent==='route',q));
+  hush(); if (!manualStart) startGPS(true);
   box ||= $('v-support').classList.contains('on') ? 'supChat' : 'chat';
   addMsg(box, 'u', esc(q));
   if (quickCommand(q)) return afterReply(Promise.resolve());
@@ -383,6 +484,10 @@ async function assist(q, box) {
 let PENDING = null;
 function followUp(q) {
   const s = q.replace(/\s/g, ''); if (!PENDING) return false;
+  if (PENDING.kind === 'nav' && PENDING.card.dataset.classRoom && /^(미리보기|미리걸어|시작|안내시작|출발|가자|응|네|그래)/.test(s)) {
+    navStart(PENDING.card, s.startsWith('미리'));
+    return true;
+  }
   if (PENDING.kind === 'nav' && /^(시작|안내시작|출발|가자|응|네|그래)/.test(s)) { const c = PENDING.card; PENDING = null; navStart(c, !navigator.geolocation || location.hostname === 'localhost'); return true }
   if (PENDING.kind === 'apply' && /신청서|만들어|응|네|그래/.test(s)) { const t = PENDING.type; PENDING = null; tab('support'); applyForm(t); say(`${t} 신청서 양식을 열었어요. 과목과 필요한 내용을 적으면 초안을 써 드려요.`); return true }
   return false;
@@ -397,7 +502,21 @@ const NAV = { on: false, sim: null, off: 0, pts: null, seg: 0, t: 0 };
 let POS = null;
 const navStat = t => { const el = routeCard?.querySelector('.navstat'); if (el) el.textContent = t };
 function navStart(card, sim) {
-  if (!ROUTE || ROUTE.fail) return; navStop(); routeCard = card; NAV.on = true; NAV.off = 0; map.meLabel = '현재 위치'; POS = ROUTE.start; map.me = POS;
+  if (!ROUTE || ROUTE.fail) return;
+  if(card?.dataset.classRoom && !sim) {
+    startGPS(true);
+    if(!GPS || gpsAcc>60) {
+      const note='현재 위치를 확인하지 못했어요. 위치 권한을 확인하거나 미리 보기를 이용해 주세요.';
+      navStat(note); say(note); return;
+    }
+    $('startSel').value='gps';
+    manualStart=false;
+    const live=route(ROUTE.dest,ROUTE.mode);
+    if(!live || live.fail) { say('현재 위치에서 경로를 찾지 못했어요.'); return }
+    showRoute(live,card);
+  }
+  PENDING=null;
+  navStop(); routeCard = card; NAV.on = true; NAV.off = 0; map.meLabel = '현재 위치'; POS = ROUTE.start; map.me = POS;
   if (sim) { simReset(); NAV.sim = setInterval(simTick, 500); navStat('미리 걸어 보는 중: 경로를 따라 위치가 움직여요') }
   else { $('startSel').value = 'gps'; startGPS(); navStat('GPS로 위치를 따라가는 중이에요. 화면을 켜 두세요') }
   goStep(0);
@@ -414,7 +533,7 @@ function onPos(ll) {
   POS = ll; map.me = ll; map.meAcc = NAV.sim ? 0 : gpsAcc;
   if (!NAV.on || !ROUTE || ROUTE.fail) return map.draw();
   const left = Math.round(dist(ll, ROUTE.end));
-  if (left < 12) { goStep(ROUTE.steps.length - 1, true); const name = ROUTE.dest.name; navStop(); say(`${name}에 도착했어요. 입구를 확인하려면 "여기 어디야"라고 말하세요.`); return }
+  if (left < 12) { goStep(ROUTE.steps.length - 1, true); const name = ROUTE.dest.name; navStop(); say(`${name}에 도착했어요.${routeCard?.dataset.classRoom?' 수업 장소는 '+routeCard.dataset.classRoom+'입니다.':''} 입구를 확인하려면 "여기 어디야"라고 말하세요.`); return }
   if (offRoute(ROUTE, ll) > 30) { if (++NAV.off >= 2) { NAV.off = 0; return reroute('경로를 벗어나서 현재 위치에서 다시 계산했어요.') } } else NAV.off = 0;
   for (let i = ROUTE.steps.length - 2; i > stepIdx; i--) if (dist(ll, ROUTE.steps[i].at) < 10) { goStep(i); break }
   navStat(`${NAV.sim ? '미리 걸어 보기' : 'GPS'} 추적 중 · 도착까지 직선 ${left}m`); map.draw();
@@ -443,12 +562,27 @@ $('chat').addEventListener('click', e => {
   if (b.dataset.go === '3d') open3D(ROUTE?.dest?.id, 'eye');
   if (b.dataset.go === 'match') { openHelpForm(); $('mPlace').value = ROUTE?.dest?.id || 'lib'; $('mCat').value = '수업 이동' }
   if (b.dataset.applyType) { tab('support'); applyForm(b.dataset.applyType) }
+  if (b.dataset.jump === 'timetable') tab('timetable');
   if (b.dataset.jump === 'match') openHelpForm();
   if (b.dataset.jump === 'together') tab('together');
   if (b.hasAttribute('data-where-cam')) openWhere();
 });
-['명진관 가는 길', '여기 어디야', '신공학관 5층 엘리베이터', '시험시간 연장 신청'].forEach(c => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = c; b.onclick = () => ask(c); $('chips').append(b) });
-const ask = (q, box) => vAct(q) ? null : followUp(q) ? (addMsg(box || ($('v-support').classList.contains('on') ? 'supChat' : 'chat'), 'u', esc(q)), afterReply(Promise.resolve())) : assist(q, box);
+['다음 강의실까지 경로 안내해 줘', '공강에 할 봉사활동 찾아줘', '명진관 가는 길', '여기 어디야', '신공학관 5층 엘리베이터', '시험시간 연장 신청'].forEach(c => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = c; b.onclick = () => ask(c); $('chips').append(b) });
+function ask(q,box) {
+  const jobFilters = jobCommand(q || '');
+  const filters = jobFilters || volunteerCommand(q || '');
+  if (filters && !VP) {
+    hush();
+    const view = jobFilters ? 'jobs' : 'volunteer';
+    return afterReply(tab(view, filters).then(text => {
+      if ($('v-' + view).classList.contains('on')) return say(text);
+    }));
+  }
+  if (vAct(q)) return;
+  if (classCommand(q) || !followUp(q)) return assist(q,box);
+  addMsg(box || ($('v-support').classList.contains('on') ? 'supChat' : 'chat'), 'u', esc(q));
+  if (convo && !NAV.on) afterReply(quiet());
+}
 $('askForm').onsubmit = e => { e.preventDefault(); ask($('askIn').value, 'chat'); $('askIn').value = '' };
 /* 홈의 입력창: 길 찾기 화면으로 넘어가 같은 대화에 이어서 묻는다 */
 $('homeAsk').onsubmit = e => { e.preventDefault(); const q = $('homeIn').value.trim(); if (!q) return; $('homeIn').value = ''; tab('assist'); ask(q, 'chat') };
@@ -554,9 +688,10 @@ function vEvents() {
   const list = meetups.filter(e => e.when > Date.now()).sort((a, b) => a.when - b.when).slice(0, 3);
   if (!list.length) return vSay('지금 등록된 행사가 없어요.');
   VP = { kind: 'events', list };
-  return vSay(`다가오는 행사 ${list.length}개를 알려 드릴게요. ` + list.map((e, i) => `${i + 1}번. ${e.title}. ${spokenWhen(e.when)}, ${PLACE_NAME[e.place]} ${e.floor || ''}. ${accOfPlace(e.place) === 'none' && upperFloor(e.floor) ? '엘리베이터가 없는 건물의 위층이라 이동에 도움이 필요해요.' : isBF(e) ? '배리어프리 행사예요.' : ''}${(e.prep || []).length ? ` 준비된 지원은 ${e.prep.join(', ')}.` : ''}`).join(' ') + ' 같이 갈 사람이 필요하면 번호를 말해 주세요.');
+  return vSay(`다가오는 행사 ${list.length}개를 알려 드릴게요. ` + list.map((e, i) => `${i + 1}번. ${e.sample?'예시 행사, ':''}${e.title}. ${spokenWhen(e.when)}, ${PLACE_NAME[e.place]} ${e.floor || ''}. ${accOfPlace(e.place) === 'none' && upperFloor(e.floor) ? '엘리베이터가 없는 건물의 위층이라 이동에 도움이 필요해요.' : isBF(e) ? '배리어프리 행사예요.' : ''}${(e.prep || []).length ? ` 준비된 지원은 ${e.prep.join(', ')}.` : ''}`).join(' ') + ' 같이 갈 사람이 필요하면 번호를 말해 주세요.');
 }
 function vEventPick(e) {
+  if(e.sample) return vSay('체험용 행사라 실제 동행 요청은 받지 않아요.');
   if (matches.some(m => m.eventId === e.id && m.by === user.name)) return vSay(`${e.title}은 이미 동행을 요청했어요.`);
   return vConfirm(`${e.title}, ${spokenWhen(e.when)}. 같이 갈 학생을 요청할까요?`, () => {
     matches.unshift({ id: uid('m'), by: user.name, byType: user.type, cat: '행사 동행', eventId: e.id, title: `${e.title} 같이 가기`, place: e.place, when: e.when, dur: 120, needs: user.needs?.length ? user.needs : ['시각 안내'], note: '음성으로 올린 요청', status: 'open', created: Date.now(), log: [] });
@@ -568,9 +703,9 @@ function vEventPick(e) {
 /* 내 요청 상태 읽기, 완료 확인, 취소 */
 const vHelperName = m => helpers.find(h => h.id === m.helper)?.name || '도와주는 학생';
 const vStatus = m => ({ open: '도와줄 학생을 기다리고 있어요', matched: `${vHelperName(m)}님이 수락했어요`, schedule: `${vHelperName(m)}님과 일정이 확정됐어요`, progress: `${vHelperName(m)}님과 활동 중이에요`, ended: '활동이 끝났어요. 완료 확인이라고 말하면 확인해 드려요', done: m.approved ? '센터 승인까지 끝났어요' : '확인을 마쳤고 센터 승인을 기다려요' }[m.status] || '');
-const vMine = () => matches.filter(m => m.by === user.name).sort((a, b) => b.created - a.created);
+const vMine = () => matches.filter(m => !m.sample && m.by === user.name).sort((a, b) => b.created - a.created);
 function vMyStatus() {
-  const mine = vMine().filter(m => !m.approved).slice(0, 3), sup = supports.filter(s => s.student === user.name).slice(0, 2);
+  const mine = vMine().filter(m => !m.approved).slice(0, 3), sup = supports.filter(s => !s.sample && s.student === user.name).slice(0, 2);
   if (!mine.length && !sup.length) return vSay('올린 요청이 없어요. 도움이 필요하면, 내일 두 시에 도서관 같이 갈 사람 구해 줘, 처럼 말해 주세요.');
   return vSay([...mine.map(m => `${m.title}, ${spokenWhen(m.when)}. ${vStatus(m)}.`), ...sup.map(s => `편의지원 ${s.type} 신청은 ${s.status} 상태예요.`)].join(' '));
 }
@@ -605,7 +740,7 @@ function vSupNext(d) {
     return '신청서와 교수님께 보낼 메일 초안을 만들어 센터에 냈어요. 센터가 확인하면 진행 상황을 알려 드릴게요.';
   });
 }
-const V_HELP = '말로 할 수 있는 일이에요. 하나, 길 안내. 명진관 가는 길 알려 줘. 둘, 도움 요청. 내일 두 시에 도서관 같이 갈 사람 구해 줘. 셋, 행사. 이번 주 행사 뭐 있어. 넷, 내 요청 어떻게 됐어. 다섯, 완료 확인. 여섯, 제보. 신공학관 엘리베이터 고장 났어 제보해 줘. 일곱, 편의지원. 시험시간 연장 신청해 줘. 여기가 어디야, 다시 말해 줘, 그만, 도 돼요. 위급하면 살려 줘 라고 말하세요.';
+const V_HELP = '말로 할 수 있는 일이에요. 하나, 길 안내. 다음 강의실까지 안내해 줘. 둘, 도움 요청. 내일 두 시에 도서관 같이 갈 사람 구해 줘. 셋, 행사. 이번 주 행사 뭐 있어. 넷, 내 요청 어떻게 됐어. 다섯, 완료 확인. 여섯, 제보. 신공학관 엘리베이터 고장 났어 제보해 줘. 일곱, 편의지원. 시험시간 연장 신청해 줘. 여기가 어디야, 다시 말해 줘, 그만, 도 돼요. 위급하면 살려 줘 라고 말하세요.';
 
 /* 말 한마디를 받아 위 기능 가운데 하나로 보낸다. 해당하는 게 없으면 false(기존 비서가 길 안내·질문을 맡는다) */
 function vAct(q) {
@@ -656,8 +791,8 @@ function syncV() {
       $('vmode').classList.toggle('live', listening); $('vmode').classList.toggle('talk', sp && !listening);
     }
     /* 내 요청의 단계가 바뀌면 말로 알린다 */
-    const now = Object.fromEntries(matches.filter(m => m.by === user.name).map(m => [m.id, m.status]));
-    if (seen && !listening && !speechSynthesis.speaking) for (const m of matches) if (m.by === user.name && seen[m.id] && seen[m.id] !== m.status && ['matched', 'schedule', 'progress', 'ended'].includes(m.status)) { vSay(`알림이에요. ${m.title}. ${vStatus(m)}.`); break }
+    const now = Object.fromEntries(matches.filter(m => !m.sample && m.by === user.name).map(m => [m.id, m.status]));
+    if (seen && !listening && !speechSynthesis.speaking) for (const m of matches) if (!m.sample && m.by === user.name && seen[m.id] && seen[m.id] !== m.status && ['matched', 'schedule', 'progress', 'ended'].includes(m.status)) { vSay(`알림이에요. ${m.title}. ${vStatus(m)}.`); break }
     if (!listening && !speechSynthesis.speaking || !seen) seen = now;
   }, 400);
 }
@@ -748,7 +883,7 @@ $('repForm').onsubmit = async e => {
 const SEVC = ['', '#0047c8', '#e08a00', '#c4161c'], SEVT = ['', '불편', '우회 필요', '통행 불가'];
 function renderReps() {
   $('repCount').textContent = `열린 제보 ${openReps().length}건`;
-  $('repList').innerHTML = reports.map(r => `<div class="rc" style="${r.open ? '' : 'opacity:.55'}"><div class="sev" style="background:${SEVC[r.sev]}"></div><div><h3>${esc(PLACE_NAME[r.place])} · ${esc(r.cat)}</h3><div>${esc(r.summary)}</div>${r.advice ? `<div><b>대안:</b> ${esc(r.advice)}</div>` : ''}<div class="tags"><span>${SEVT[r.sev]}</span>${r.who.map(w => `<span>${esc(w)}</span>`).join('')}<span>${ago(r.t)}</span>${r.open ? '' : '<span class="ok">해결됨</span>'}</div><div class="row" style="margin-top:8px"><button class="btn alt sm" data-like="${r.id}">공감 ${r.likes || 0}</button></div></div></div>`).join('');
+  $('repList').innerHTML = reports.map(r => `<div class="rc" style="${r.open ? '' : 'opacity:.55'}"><div class="sev" style="background:${SEVC[r.sev]}"></div><div><h3>${r.sample?'예시 · ':''}${esc(PLACE_NAME[r.place])} · ${esc(r.cat)}</h3><div>${esc(r.summary)}</div>${r.advice ? `<div><b>대안:</b> ${esc(r.advice)}</div>` : ''}<div class="tags"><span>${SEVT[r.sev]}</span>${r.who.map(w => `<span>${esc(w)}</span>`).join('')}<span>${ago(r.t)}</span>${r.open ? '' : '<span class="ok">해결됨</span>'}</div><div class="row" style="margin-top:8px"><button class="btn alt sm" data-like="${r.id}">공감 ${r.likes || 0}</button></div></div></div>`).join('');
 }
 $('repList').onclick = e => { const b = e.target.closest('[data-like]'); if (!b) return; const r = reports.find(x => x.id === b.dataset.like); r.likes = (r.likes || 0) + 1; DB.save('reports', reports); renderReps() };
 
@@ -808,6 +943,7 @@ function eventDetail(e) {
   let act;
   if (!isHelper(user)) act = mine ? `<button class="btn alt" data-go-help="1">동행 요청 ${FLOW.find(f => f[0] === mine.status)[1]} 단계</button>` : `<button class="btn" data-want="${e.id}">가고 싶어요</button>`;
   else act = open ? `<button class="btn" data-go-help="1">동행 요청 ${open}건 보기</button>` : '';
+  if(e.sample) act='<span class="note">예시 행사예요. 가는 길을 미리 볼 수 있어요.</span>';
   return `<div class="evd"><div class="tags"><span class="y">${esc(e.kind)}</span>${e.sample ? '<span>예시</span>' : ''}${isBF(e) ? '<span class="ok">배리어프리 행사</span>' : ''}${isBFHost(e.host) ? '<span class="ok">인증 주최</span>' : ''}</div>
   <h2>${esc(e.title)}</h2>
   <ul class="facts"><li>${IC.clock}<span>${when(e.when)}</span></li><li>${IC.pin}<span>${esc(PLACE_NAME[e.place])} ${esc(e.floor || '')}</span></li><li>${IC.heart}<span>${esc(e.host)}</span></li></ul>
@@ -871,7 +1007,7 @@ function flowHTML(s) { const i = FLOW.findIndex(f => f[0] === s); return `<div c
 function trust(h) { return h ? `${h.verified ? '<span class="badge">✓ 이메일 인증</span> ' : ''}<span class="badge" style="border-color:var(--ink);color:var(--ink)">매너 ${h.manner.toFixed(1)}</span> <span class="badge" style="border-color:var(--ink);color:var(--ink)">봉사 ${h.hours}시간</span>` : '' }
 let mFilt = '전체';
 function matchCard(m, opts = {}) {
-  const h = helpers.find(x => x.id === m.helper), mine = m.by === user?.name || (m.helper && m.helper === user?.hid);
+  const h = helpers.find(x => x.id === m.helper), mine = !m.sample && (m.by === user?.name || (m.helper && m.helper === user?.hid));
   const fit = isHelper(user) && m.status === 'open' ? score(meHelper() || helpers[0], m) : null;
   let act = '';
   if (isHelper(user)) {
@@ -885,9 +1021,10 @@ function matchCard(m, opts = {}) {
     if (m.status === 'done') act += m.cert ? `<button class="btn alt sm" data-cert="${m.id}">활동확인서 보기</button>` : `<span class="note">센터 승인 대기</span>`;
     if (m.helper && !['done', 'ended'].includes(m.status)) act += ``;
   }
+  if(m.sample) act='';
   return `<article class="mc ${mine ? 'mine' : ''}"><div class="top"><span class="cat">${esc(m.cat)}</span><span class="note">${esc(PLACE_NAME[m.place])}${m.to ? ' → ' + esc(PLACE_NAME[m.to]) : ''} · ${when(m.when)} · ${m.dur}분</span>${fit ? `<span class="tags"><span class="y">나와 적합도 ${fit.score}점</span></span>` : ''}</div>
   <h3>${esc(m.title)}</h3><div>${esc(m.note)}</div>
-  <div class="tags">${m.sample ? '<span class="y">예시</span>' : ''}<span>요청 ${esc(m.by)}</span>${m.needs.map(n => `<span>${esc(n)}</span>`).join('')}<span class="ok">봉사시간 인정</span><span>${ago(m.created)}</span></div>
+  <div class="tags">${m.sample ? '<span class="y">예시</span>' : ''}<span>요청 ${esc(m.by)}</span>${m.needs.map(n => `<span>${esc(n)}</span>`).join('')}${m.sample?'':'<span class="ok">봉사시간 인정</span>'}<span>${ago(m.created)}</span></div>
   ${opts.flow || mine ? flowHTML(m.status) : ''}${m.start ? `<div class="note">시작 ${new Date(m.start.t).toTimeString().slice(0, 5)}${m.start.d != null ? ` · 약속 장소에서 ${m.start.d}m` : ''}${m.end ? ` · 종료 ${new Date(m.end.t).toTimeString().slice(0, 5)} · 기록 ${m.hours}시간` : ''}</div>` : ''}${h ? `<div class="meta">동행: <b>${esc(h.name)}</b> (${esc(h.dept)}) ${trust(h)}</div>` : ''}
   <div class="row">${act}</div><div class="recbox"></div></article>`;
 }
@@ -898,7 +1035,9 @@ function renderMatch() {
   let open = matches.filter(m => m.status === 'open' && (mFilt === '전체' || m.cat === mFilt));
   if (isHelper(user)) { const me = meHelper() || helpers[0]; open = open.sort((a, b) => score(me, b).score - score(me, a).score) } else open.sort((a, b) => a.when - b.when);
   $('mList').innerHTML = open.map(m => matchCard(m)).join('') || emptyHTML('heart', '열린 요청이 없어요', isHelper(user) ? '' : '<button class="btn sm" data-act="newhelp">도움 요청</button>');
-  const mine = matches.filter(m => m.by === user?.name || (user?.hid && m.helper === user.hid)).sort((a, b) => b.created - a.created);
+  const mine = matches.filter(m => user
+    ? !m.sample && (m.by === user.name || (user.hid && m.helper === user.hid))
+    : m.sample && !['open','done'].includes(m.status)).sort((a,b)=>b.created-a.created);
   $('mMine').innerHTML = mine.map(m => matchCard(m, { flow: true })).join('') || emptyHTML('heart', '진행 중인 도움이 없어요');
   if (isHelper(user)) {
     $('mForm').innerHTML = `<fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:8px">제공 가능한 도움</legend><div class="checks">${SKILLS.map(s => `<label><input type="checkbox" value="${s}" ${(meHelper()?.skills || []).includes(s) ? 'checked' : ''}>${s}</label>`).join('')}</div></fieldset><label>주로 있는 건물<select id="hNear">${placeOptions(meHelper()?.near || 'newEng')}</select></label><label>가능한 시간<input type="text" id="hTime" value="${esc(meHelper()?.time || '월·수 13:00~15:00, 금 오후')}"></label><button class="btn y">등록하기</button>`;
@@ -915,6 +1054,7 @@ $('mForm').onsubmit = async e => {
 };
 async function showRec(m, box) {
   const top = recommend(m).slice(0, 3);
+  if(!top.length) { box.innerHTML='<p class="note">아직 활동 가능한 도우미가 없어요. 요청은 목록에 올라가 있어요.</p>'; return }
   box.innerHTML = '<p class="note">추천을 찾는 중…</p>';
   const ctx = top.map(t => `${t.h.id}: ${t.h.name}, ${t.h.dept}, 역량 ${t.h.skills.join('/')}, 매너 ${t.h.manner}, 완료율 ${Math.round(t.h.rate * 100)}%, 활동 ${t.h.done}회, 요청 장소까지 약 ${t.d}m, 점수 ${t.score}`).join('\n');
   const { out } = await run({
@@ -995,59 +1135,130 @@ $('supChat').addEventListener('click', e => {
 });
 $('qa').onclick = e => { const b = e.target.closest('[data-apply-type]'); if (b) applyForm(b.dataset.applyType) };
 function renderSup() {
-  const mine = supports.filter(s => s.student === user?.name);
-  $('supMine').innerHTML = mine.map(s => `<div class="mc"><div class="top"><span class="cat">${esc(s.type)}</span><span class="status ${esc(s.status.split(' ')[0])}">${esc(s.status)}</span><span class="note">${ago(s.t)}</span></div><b>${esc(s.course)}</b><div>${esc(s.detail)}</div>${s.reply ? `<div class="card" style="margin-top:8px"><b>센터 답변</b><div>${esc(s.reply)}</div></div>` : ''}</div>`).join('') || emptyHTML('doc', '신청 내역이 없어요');
+  const mine = user ? supports.filter(s => !s.sample && s.student === user.name)
+    : supports.filter(s=>s.sample).slice(0,6);
+  $('supMine').innerHTML = mine.map(s => `<div class="mc"><div class="top"><span class="cat">${s.sample?'예시 · ':''}${esc(s.type)}</span><span class="status ${esc(s.status.split(' ')[0])}">${esc(s.status)}</span><span class="note">${ago(s.t)}</span></div><b>${esc(s.course)}</b><div>${esc(s.detail)}</div>${s.reply ? `<div class="card" style="margin-top:8px"><b>센터 답변</b><div>${esc(s.reply)}</div></div>` : ''}</div>`).join('') || emptyHTML('doc', '신청 내역이 없어요');
 }
 
 /* ================= 프로필 ================= */
-function renderProfile() {
-  if (!user) { $('pfBox').innerHTML = emptyHTML('heart', '가입하면 활동이 여기에 모여요', '<button class="btn" id="pfLogin">회원가입</button>'); $('pfLogin').onclick = openLogin; return }
-  const h = meHelper(), mineM = matches.filter(m => m.by === user.name || (user.hid && m.helper === user.hid));
-  const done = mineM.filter(m => m.status === 'done'), ok = done.filter(m => m.approved || m.cert), wait = mineM.filter(m => m.status === 'done' && !(m.approved || m.cert)).length + mineM.filter(m => m.status === 'ended').length;
-  const hrs = ok.reduce((a, m) => a + (m.hours || 0), 0), myMeet = meetups.filter(m => m.members.includes(user.name));
-  $('pfBox').innerHTML = `<div class="pf"><div class="av">${esc(user.name[0])}</div><div><h2 style="margin:0">${esc(user.name)}</h2><div class="note">${esc(user.email)} · ${isHelper(user) ? '도움을 주는 학생' : '도움이 필요한 학생'} · ${prof().label}</div>${h ? `<div style="margin-top:8px"><span class="badge" style="border-color:var(--ink);color:var(--ink)">매너 ${h.manner.toFixed(1)}</span></div>` : ''}</div></div>
-  ${isHelper(user) ? `<div class="mile"><div><b>${hrs}</b><span>봉사시간</span></div><div><b>${ok.length}</b><span>마일리지 대상 활동</span></div><div><b>${wait}</b><span>승인 대기</span></div></div>
-` : `<div class="kpi"><div><b>${done.length}</b><span>받은 도움</span></div><div><b>${myMeet.length}</b><span>함께 간 행사</span></div><div><b>${supports.filter(s => s.student === user.name).length}</b><span>편의지원 신청</span></div></div>`}
-  <div class="grid2"><div class="card"><h3>${isHelper(user) ? '제공 가능한 역량' : '필요한 도움 (접근성 프로필)'}</h3><div class="checks" id="pfNeeds">${(isHelper(user) ? SKILLS : NEEDS).map(n => `<label><input type="checkbox" value="${n}" ${(isHelper(user) ? (h?.skills || user.skills) : user.needs || []).includes(n) ? 'checked' : ''}>${n}</label>`).join('')}</div>
-  ${isHelper(user) ? '' : `<label style="margin-top:12px">SOS 보호자 연락처<input type="text" id="pfGuard" value="${esc(user.guardian || '')}" placeholder="예: 010-0000-0000"></label>`}
-  <button class="btn sm" id="pfSave" style="margin-top:12px">저장</button></div>
-  <div class="card"><h3>${isHelper(user) ? '도운 활동과 확인서' : '받은 도움'}</h3>${done.map(m => `<div style="display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0"><div style="flex:1"><b>${esc(m.title)}</b><div class="note">${fmtDate(m.when)} · ${m.hours || 0}시간</div></div>${m.cert ? `<button class="btn alt sm" data-cert="${m.id}">확인서</button>` : '<span class="note">센터 승인 대기</span>'}</div>`).join('') || '<p class="note">아직 마친 활동이 없어요</p>'}<h3 style="margin-top:16px">가고 싶다고 한 행사</h3>${myMeet.map(m => `<div class="note" style="padding:4px 0">${esc(m.kind)} · ${esc(m.title)} · ${when(m.when)}</div>`).join('') || '<p class="note">아직 없어요</p>'}</div></div>
-  <div class="card" style="margin-top:12px"><h3>시간표</h3>
-  <div id="ttList">${TT.map((c, i) => `<div style="display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0"><b style="min-width:92px">${esc(c.d || '매일')} ${esc(c.t)}</b><span style="flex:1">${esc(c.c)} · ${esc(c.room)}</span><button class="btn alt sm" data-tt-del="${i}" aria-label="${esc(c.c)} 삭제">삭제</button></div>`).join('') || '<p class="note">등록한 수업이 없어요</p>'}</div>
-  <form class="f" id="ttForm" style="margin-top:12px"><div class="grid3"><label>요일<select name="d"><option>월</option><option>화</option><option>수</option><option>목</option><option>금</option><option>토</option></select></label><label>시작<input type="text" name="t" placeholder="09:00" pattern="[0-2]?[0-9]:[0-5][0-9]" required></label><label>끝<input type="text" name="e" placeholder="10:15" pattern="[0-2]?[0-9]:[0-5][0-9]" required></label></div>
-  <div class="grid3"><label>과목<input type="text" name="c" required></label><label>건물<select name="p">${placeOptions('newEng')}</select></label><label>호실<input type="text" name="room" placeholder="예: 3173호"></label></div><button class="btn sm">수업 추가</button></form></div>
-  <div class="row" style="margin-top:16px">${/[?&]debug/.test(location.search) ? '<button class="btn alt" id="pfSet">개발자 설정</button>' : ''}<button class="btn alt" id="pfOut">로그아웃</button></div>`;
-  $('pfSave').onclick = () => { const v = [...$('pfNeeds').querySelectorAll('input:checked')].map(i => i.value); if (isHelper(user)) { user.skills = v; if (h) { h.skills = v; DB.save('helpers', helpers) } } else { user.needs = v; user.guardian = $('pfGuard').value } setUser(user); toast('저장했어요') };
-  $('pfOut').onclick = () => { localStorage.removeItem('bef.user'); localStorage.removeItem('bef.timetable'); TT = []; user = null; syncHeader(); syncV(); renderAll(); tab('home'); toast('로그아웃했어요') };
-  if ($('pfSet')) $('pfSet').onclick = openSettings;
-  $('ttForm').onsubmit = e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); TT.push({ d: f.d, t: f.t.padStart(5, '0'), e: f.e.padStart(5, '0'), c: f.c.trim(), p: f.p, room: `${PLACE_NAME[f.p]} ${f.room.trim()}`.trim() }); store.set('timetable', TT); renderProfile(); toast('수업을 추가했어요') };
-  $('ttList').onclick = e => { const b = e.target.closest('[data-tt-del]'); if (!b) return; TT.splice(+b.dataset.ttDel, 1); store.set('timetable', TT); renderProfile() };
-  $('pfBox').querySelectorAll('[data-cert]').forEach(b => b.onclick = () => showCert(matches.find(m => m.id === b.dataset.cert)));
+let activityType = '전체';
+function logout() {
+  localStorage.removeItem('bef.user');
+  $('loginForm').reset();
+  $('signinForm').reset();
+  user = null;
+  switchAccount();
+  syncV();
+  renderAll();
+  tab('home');
+  toast('로그아웃했어요');
+}
+$('pfOut').onclick = logout;
+
+function editProfile() {
+  const helper = isHelper(user);
+  const picked = helper ? meHelper()?.skills || user.skills : user.needs;
+  $('pfNeedsTitle').textContent = helper ? '제공할 수 있는 도움' : '필요한 도움';
+  $('pfNeeds').innerHTML = (helper ? SKILLS : NEEDS).map(n =>
+    `<label><input type="checkbox" value="${esc(n)}" ${picked?.includes(n) ? 'checked' : ''}>${esc(n)}</label>`
+  ).join('');
+  $('pfContact').hidden = helper;
+  $('pfGuard').value = user.guardian || '';
+  sheet('pfDialog');
+}
+$('pfForm').onsubmit = e => {
+  e.preventDefault();
+  if (!user) return;
+  const picks = [...$('pfNeeds').querySelectorAll('input:checked')].map(i => i.value);
+  if (isHelper(user)) {
+    user.skills = picks;
+    const h = meHelper();
+    if (h) { h.skills = picks; DB.save('helpers', helpers) }
+  } else {
+    user.needs = picks;
+    user.guardian = $('pfGuard').value.trim();
+  }
+  setUser(user);
+  fillForm();
+  renderMatch();
+  $('pfDialog').close();
+  toast('저장했어요');
+};
+
+function renderClassPreview() {
+  const c = nextClass();
+  $('pfTimetable').innerHTML = `<span class="pfIcon">${IC.cal}</span><span>
+    <small>${c ? '다음 수업 · ' + esc(c.when) : '내 시간표'}</small>
+    <b>${c ? esc(c.c) : 'AI로 시간표 만들기'}</b>${c?.room ? `<span>${esc(c.room)}</span>` : ''}
+  </span>${IC.chev}`;
 }
 
-/* ================= SOS ================= */
-let sosT = null, sosLeft = 5, sosLL = null, sosWhere = '';
-$('sosBtn').onclick = () => {
-  hush(); sosLeft = 5; $('sosCount').textContent = sosLeft; $('sosMsg').textContent = '초 뒤 현재 위치를 보내요'; $('sosNow').disabled = false; $('sosCancel').textContent = '취소';
-  sosLL = GPS || startLL(); const near = PLACES.filter(p => p.ll).sort((a, b) => dist(a.ll, sosLL || a.ll) - dist(b.ll, sosLL || b.ll))[0];
-  sosWhere = GPS ? `GPS ${GPS.map(v => v.toFixed(5)).join(', ')} (${near?.name || ''} 근처)` : `${PL[$('startSel').value]?.name || '신공학관'} 부근 (지도 출발점 기준)`;
-  $('sosWhere').textContent = sosWhere;
-  const nearH = helpers.map(h => ({ h, d: PL[h.near]?.ll && sosLL ? Math.round(dist(PL[h.near].ll, sosLL)) : 999 })).sort((a, b) => a.d - b.d).slice(0, 2);
-  $('sosTo').innerHTML = [['보호자', user?.guardian || '등록된 연락처'], ['장애학생지원센터', '관리자 화면 실시간 알림'], ...nearH.map(x => [`근처 도우미 ${x.h.name}`, `약 ${x.d}m`])].map(([a, b]) => `<div><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join('');
-  $('sosDlg').showModal(); say('긴급 호출. 5초 뒤 위치를 보내요. 취소하려면 취소를 누르세요.');
-  if (navigator.geolocation) navigator.geolocation.getCurrentPosition(p => { const ll = [p.coords.latitude, p.coords.longitude]; if (dist(ll, [37.558, 126.999]) < 1500) { sosLL = ll; $('sosWhere').textContent = sosWhere = `GPS ${ll.map(v => v.toFixed(5)).join(', ')}` } }, () => { }, { enableHighAccuracy: true, timeout: 4000 });
-  clearInterval(sosT); sosT = setInterval(() => { sosLeft--; $('sosCount').textContent = sosLeft; if (sosLeft <= 0) sendSOS() }, 1000);
-};
-function sendSOS() {
-  clearInterval(sosT); if ($('sosNow').disabled) return; $('sosNow').disabled = true;
-  const a = { id: uid('sos'), t: Date.now(), who: user?.name || '익명', type: prof().label, ll: sosLL, where: sosWhere, guardian: user?.guardian || '', status: 'active' };
-  sos.unshift(a); DB.save('sos', sos, 'sos'); emit('sos', a); map.sos = sos; map.draw();
-  $('sosCount').textContent = '✓'; $('sosMsg').textContent = '보호자, 장애학생지원센터, 근처 도우미에게 위치를 보냈어요. 도움이 오고 있어요.'; $('sosCancel').textContent = '닫기';
-  say('위치를 보냈어요. 도움이 오고 있어요.');
+function renderProfile() {
+  const helper = isHelper(user), h = meHelper();
+  const mine = user ? matches.filter(m => !m.sample && (m.by === user.name || (user.hid && m.helper === user.hid)))
+    : matches.filter(m => m.sample && m.status === 'done').sort((a,b) => b.when-a.when).slice(0,4);
+  const events = user ? meetups.filter(m => !m.sample && m.members.includes(user.name)) : [];
+  const requests = user ? supports.filter(s => !s.sample && s.student === user.name) : [];
+  const done = mine.filter(m => m.status === 'done');
+  const ok = done.filter(m => m.approved || m.cert);
+  const wait = done.length - ok.length + mine.filter(m => m.status === 'ended').length;
+  const stats = helper
+    ? [['봉사시간', ok.reduce((a,m) => a + Number(m.hours || 0), 0)], ['마일리지 대상', ok.length], ['승인 대기', wait]]
+    : [['받은 도움', done.length], ['참여 행사', events.length], ['편의지원 신청', requests.length]];
+  const rating = h && Number.isFinite(h.manner) ? `<span class="pfRating" aria-label="매너 별점 5점 만점에 ${h.manner.toFixed(1)}점" role="img"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2 3.15 6.39 7.05 1.02-5.1 4.97 1.2 7.02L12 18.09 5.7 21.4l1.2-7.02-5.1-4.97 7.05-1.02Z"/></svg>${h.manner.toFixed(1)}</span>` : '';
+  const identity = user ? `<div class="pfIdentity">
+    <span class="pfAvatar" aria-hidden="true">${esc(user.name[0])}</span>
+    <div class="pfName"><div class="row"><h2>${esc(user.name)}</h2>${rating}</div><p>${esc(user.email)}</p></div>
+    <button class="pfEdit" id="pfEdit" aria-label="프로필 편집" aria-haspopup="dialog">
+      ${svg('<path d="M15 5l4 4M4 20l4.5-1L20 7.5a2.83 2.83 0 0 0-4-4L4.5 15Z"/>')}<span>프로필 편집</span></button>
+    </div><button class="pfLogout" id="pfMobileOut">${$('pfOut').innerHTML}</button>
+    <dl class="pfStats">${stats.map(([title,n]) => `<div><dt>${title}</dt><dd>${n}</dd></div>`).join('')}</dl>`
+    : `<div class="pfIdentity"><span class="pfAvatar" aria-hidden="true">${IC.heart}</span>
+      <div class="pfName"><h2>내 활동 모아보기</h2><p>로그인하고 활동 기록을 확인하세요.</p></div>
+      <button class="btn sm" id="pfLogin">로그인</button></div>`;
+
+  const records = [
+    ...mine.map(m => ({
+      type:'도움', icon:'heart', title:m.title, time:m.when, detail:m.hours ? m.hours + '시간' : m.cat,
+      status:m.status === 'done' ? (m.cert || m.approved ? '승인 완료' : '승인 대기') : FLOW.find(f => f[0] === m.status)?.[1],
+      cert:user && m.cert && m.status === 'done' ? m.id : null
+    })),
+    ...events.map(m => ({type:'행사', icon:'cal', title:m.title, time:m.when, detail:m.kind, status:m.when > Date.now() ? '참여 예정' : '종료'})),
+    ...requests.map(s => ({type:'편의지원', icon:'doc', title:s.course || s.type, time:s.t, detail:s.course ? s.type : '', status:s.status}))
+  ].sort((a,b) => b.time - a.time);
+  const types = ['전체', '도움', '행사', '편의지원'];
+  $('pfBox').innerHTML = `<div class="pfSummary card">${identity}</div>
+    <button id="pfTimetable"></button>
+    ${user || records.length ? `<section class="pfHistory card">
+      <h2>활동 내역${user ? '' : ' 예시'}</h2>
+      ${user ? `<div class="pfFilters" role="group" aria-label="활동 종류">${types.map(t =>
+        `<button data-type="${t}">${t}</button>`).join('')}</div>` : ''}
+      <div id="pfList"></div></section>` : ''}
+    ${user && DEBUG ? '<button class="btn alt" id="pfSet">개발자 설정</button>' : ''}`;
+  if (user) {
+    $('pfEdit').onclick = editProfile;
+    $('pfMobileOut').onclick = logout;
+  } else $('pfLogin').onclick = () => $('inBtn').click();
+  if ($('pfSet')) $('pfSet').onclick = openSettings;
+  renderClassPreview();
+  $('pfTimetable').onclick = () => tab('timetable');
+  if (!$('pfList')) return;
+  function showRecords(type) {
+    activityType = type;
+    $('pfBox').querySelectorAll('[data-type]').forEach(b => b.setAttribute('aria-pressed', b.dataset.type === type));
+    const items = records.filter(r => type === '전체' || type === r.type);
+    const [target, label] = type === '행사' ? ['together','행사 둘러보기'] : type === '편의지원' ? ['support','편의지원 보기'] : ['match','도움 둘러보기'];
+    $('pfList').innerHTML = items.map(r => `<div class="pfRecord">
+      <span class="pfIcon">${IC[r.icon]}</span><div><b>${esc(r.title)}</b>
+      <small>${esc(r.type)} · ${fmtDate(r.time)}${r.detail ? ' · ' + esc(r.detail) : ''}</small></div>
+      ${r.cert ? `<button class="btn alt sm" data-cert="${esc(r.cert)}">확인서</button>` : `<span class="status">${esc(r.status)}</span>`}</div>`).join('')
+      || `<div class="pfEmpty"><p>아직 ${type === '전체' ? '활동' : type} 내역이 없어요.</p><button class="link" id="pfExplore">${label} ${IC.chev}</button></div>`;
+    if ($('pfExplore')) $('pfExplore').onclick = () => tab(target);
+    $('pfList').querySelectorAll('[data-cert]').forEach(b => b.onclick = () => showCert(mine.find(m => m.id === b.dataset.cert)));
+  }
+  $('pfBox').querySelectorAll('[data-type]').forEach(b => b.onclick = () => showRecords(b.dataset.type));
+  showRecords(user ? activityType : '전체');
 }
-$('sosNow').onclick = sendSOS;
-$('sosCancel').onclick = () => { clearInterval(sosT); $('sosDlg').close(); if (!$('sosNow').disabled) say('긴급 호출을 취소했어요.') };
-$('sosDlg').addEventListener('close', () => clearInterval(sosT));
 
 /* ================= 설정, 단축키, 실시간 반영 ================= */
 function openSettings() { $('prov').value = S.prov; $('base').value = S.base; $('model').value = S.model; $('apikey').value = S.key; $('dlg').showModal() }
@@ -1057,7 +1268,7 @@ $('aiStat').onclick = () => DEBUG ? openSettings() : AI.init().then(syncHeader);
 $('dlg').onclose = () => { if ($('dlg').returnValue !== 'save') return; saveSettings({ prov: $('prov').value, base: $('base').value || 'https://api.openai.com/v1', model: $('model').value.trim(), key: $('apikey').value.trim() }); syncHeader() };
 addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
-  const i = '1234567'.indexOf(e.key); if (i >= 0) return tab(VIEWS[i]);
+  const i = '1234567'.indexOf(e.key); if (i >= 0) return tab(['home','together','match','support','assist','eye','report'][i]);
   if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); micToggle() }
   else if ((e.key === 'c' || e.key === 'C') && $('v-eye').classList.contains('on')) $('snap').click();
   else if (e.key === 'n' || e.key === 'N') goStep(stepIdx + 1);
@@ -1065,6 +1276,10 @@ addEventListener('keydown', e => {
   else if (e.key === 'Escape') hush();
 });
 onBus(ev => {
+  if(ev.type==='storage' && ev.data==='user' && getUser()?.email!==user?.email) {
+    user=getUser(); switchAccount(); syncV();
+  }
+  if(ev.type==='storage' && ev.data===ttKey()) { TT=savedClasses(); schedule.render(); renderHome(); volunteers.render() }
   if (ev.type === 'ai') syncHeader();
   if (ev.type === 'aistat') { AI.stats = ev.data; syncHeader() }
   if ((ev.type === 'db' || ev.type === 'storage') && !ev.local) { reload(); renderAll(); recheckRoute() }
@@ -1078,5 +1293,12 @@ addEventListener('hashchange', () => { const h = location.hash.slice(1); if (VIE
 /* 로그인하지 않아도 둘러볼 수 있다. 누가 했는지 알아야 하는 동작(요청, 수락, 등록, 제보, 신청)을 누를 때만 가입을 안내한다 */
 
 AI.init().then(syncHeader);
-initMap().then(() => { if (ROUTE) map.draw(); autoGPS(); renderTogether() });
+const mapReady=initMap().then(() => { if (ROUTE) map.draw(); autoGPS(); renderTogether() });
 loadFac();
+
+setInterval(()=>{
+  if(document.hidden) return;
+  if($('v-timetable').classList.contains('on')) schedule.renderNext();
+  if($('v-profile').classList.contains('on')) renderClassPreview();
+  if($('v-home').classList.contains('on')) renderHome();
+},60000);

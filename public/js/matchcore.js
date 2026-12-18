@@ -8,4 +8,4 @@ export function score(h, m) {
   const parts = { need: Math.round(need * 40), manner: Math.round(h.manner / 5 * 25), rate: Math.round(h.rate * 20), near: Math.round(Math.max(0, 1 - d / 600) * 10), ver: h.verified ? 5 : 0 };
   return { score: Object.values(parts).reduce((x, y) => x + y, 0), parts, d: Math.round(d) };
 }
-export const recommend = (helpers, m) => helpers.map(h => ({ h, ...score(h, m) })).sort((a, b) => b.score - a.score);
+export const recommend = (helpers, m) => helpers.filter(h => !!h.sample === !!m.sample).map(h => ({ h, ...score(h, m) })).sort((a, b) => b.score - a.score);
