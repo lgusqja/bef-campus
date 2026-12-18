@@ -164,13 +164,27 @@ export function offRoute(R, ll) {
   for (let i = 1; i < P.length; i++) { const [ax, ay] = P[i - 1], [bx, by] = P[i], dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy; const t = L ? Math.max(0, Math.min(1, ((q[0] - ax) * dx + (q[1] - ay) * dy) / L)) : 0; best = Math.min(best, Math.hypot(q[0] - ax - t * dx, q[1] - ay - t * dy)) }
   return best;
 }
+/* 그 위치가 어느 건물 안(또는 tol 미터 안)인지. GPS 점을 길에 붙이지 않고 건물로 인식하려고 쓴다 */
+export function buildingAt(ll, tol = 0) {
+  if (!OSM) return null; const [qx, qy] = xy(...ll); let best = null, bd = 1e9;
+  for (const p of PLACES) for (const b of OSM.buildings) {
+    if (!p.bid?.includes(b.id)) continue; const P = b.c.map(c => xy(c[0], c[1])); let inside = false, d = 1e9;
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+      const [ax, ay] = P[j], [bx, by] = P[i];
+      if ((ay > qy) !== (by > qy) && qx < (bx - ax) * (qy - ay) / (by - ay) + ax) inside = !inside;
+      const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, ((qx - ax) * dx + (qy - ay) * dy) / L)) : 0; d = Math.min(d, Math.hypot(qx - ax - t * dx, qy - ay - t * dy));
+    }
+    if (inside) d = 0; if (d < bd) { bd = d; best = p }
+  }
+  return bd <= tol ? { place: best, d: Math.round(bd), inside: bd === 0 } : null;
+}
 export const toLL = (x, y) => [37.565 - y / M.ky, x / M.kx + 126.99];
 export function routeSummary(R) { if (!R) return ''; if (R.fail) return `${MODE_LABEL[R.mode]} 조건으로는 이어지는 길을 지도에서 찾지 못했어요`; return `${R.dest.name}${R.partial ? ' 근처' : ''}까지 약 ${Math.round(R.total)}m, ${R.min}분 (${MODE_LABEL[R.mode]}). 계단 ${R.nSteps}곳, 차도 ${R.nRoad}곳${R.indoor ? '. 실내 지름길 포함' : ''}${R.partial ? '. 마지막 구간은 지도에 연결 정보가 없어요' : ''}${R.avoided?.length ? `. ${R.avoided.map(b => b.label).join(', ')} 때문에 ${R.detour > 5 ? R.detour + 'm 돌아가요' : '다른 길로 가요'}` : ''}${R.through ? `. 주의: ${R.passing.map(b => b.label).join(', ') || '통제 구간'}을 피하는 길이 없어 그 앞을 지나요` : ''}` }
 
 /* ---------- 그리기 (지도마다 하나씩) ---------- */
 const SEVC = ['', '#0047c8', '#e08a00', '#c4161c'];
 export function createMap(svg, opts = {}) {
-  const m = { VB: null, FULL: null, dest: null, route: null, stepAt: null, me: null, layers: { steps: true, elevator: true, entrance: true, reports: true, sos: true }, reports: [], sos: [], heat: null, onPick: null, onPoint: null, blocks: [], meLabel: '출발', pin: null };
+  const m = { VB: null, FULL: null, dest: null, route: null, stepAt: null, me: null, layers: { steps: true, elevator: true, entrance: true, reports: true, sos: true }, reports: [], sos: [], heat: null, onPick: null, onPoint: null, blocks: [], meLabel: '출발', meAcc: 0, pin: null };
   m.fit = () => {
     if (OSM) {
       const xs = [], ys = []; PLACES.filter(p => p.ll && p.bid && p.no < 38 && !['dorm', 'field', 'gym'].includes(p.id)).forEach(p => { const [x, y] = xy(...p.ll); xs.push(x); ys.push(y) });
@@ -214,7 +228,7 @@ export function createMap(svg, opts = {}) {
     for (const { l, na, nb } of LINK_EDGES) { const [x1, y1] = xy(...OSM.pts[na]), [x2, y2] = xy(...OSM.pts[nb]); s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" style="stroke:#7a3db8;stroke-width:${sw * 4};stroke-dasharray:${sw * 3} ${sw * 3}"><title>실내 연결: ${esc(l.note)}</title></line>` }
     for (const b of m.blocks) { const [x, y] = xy(...b.ll), rr = b.r; s += `<g><circle cx="${x}" cy="${y}" r="${rr}" style="fill:rgba(196,22,28,.22);stroke:#c4161c;stroke-width:${sw * 3};stroke-dasharray:${sw * 5} ${sw * 3}"/><text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="${fs * 1.2}" font-weight="900" style="fill:#c4161c;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">${b.kind === 'elevator' ? 'EV✕' : '공사'}</text><title>${esc(b.label)} (${b.src})</title></g>` }
     if (m.pin) { const [x, y] = xy(...m.pin); s += `<circle cx="${x}" cy="${y}" r="${sw * 8}" fill="#2563eb" stroke="#fff" stroke-width="${sw * 3}"/>` }
-    if (m.me) { const [x, y] = xy(...m.me); s += `<circle cx="${x}" cy="${y}" r="${sw * 16}" fill="#2563eb" opacity=".18"/><circle cx="${x}" cy="${y}" r="${sw * 8}" fill="#2563eb" stroke="#fff" stroke-width="${sw * 4}"/><text x="${x}" y="${y + fs * 1.7}" text-anchor="middle" font-size="${fs * .9}" font-weight="800" style="fill:#1d4ed8;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">${m.meLabel}</text>` }
+    if (m.me) { const [x, y] = xy(...m.me); if (m.meAcc > 8) s += `<circle cx="${x}" cy="${y}" r="${m.meAcc}" style="fill:rgba(37,99,235,.10);stroke:rgba(37,99,235,.45);stroke-width:${sw * 1.5}"><title>위치 오차 범위 약 ${Math.round(m.meAcc)}m</title></circle>`; s += `<circle cx="${x}" cy="${y}" r="${sw * 16}" fill="#2563eb" opacity=".18"/><circle cx="${x}" cy="${y}" r="${sw * 8}" fill="#2563eb" stroke="#fff" stroke-width="${sw * 4}"/><text x="${x}" y="${y + fs * 1.7}" text-anchor="middle" font-size="${fs * .9}" font-weight="800" style="fill:#1d4ed8;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">${m.meLabel}</text>` }
     svg.innerHTML = s;
   };
   const zoom = (f, cx, cy) => { if (!m.VB) return; cx ??= m.VB[0] + m.VB[2] / 2; cy ??= m.VB[1] + m.VB[3] / 2; const w = Math.min(m.FULL[2] * 1.5, Math.max(60, m.VB[2] * f)), h = w * m.VB[3] / m.VB[2]; m.VB = [cx - (cx - m.VB[0]) * w / m.VB[2], cy - (cy - m.VB[1]) * h / m.VB[3], w, h]; m.draw() };

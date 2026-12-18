@@ -1,6 +1,6 @@
 /* 베프캠퍼스 사용자 앱 */
 import { $, esc, store, uid, DAYS, nowHM, ago, fmtDate, onBus, emit, DB, PROFILES, NEEDS, SKILLS, getUser, setUser, isHelper, voice, say, hush, toast, S, AI, saveSettings, pipe, run, lastPipe, shrink, toImg, placeOptions, PLACE_NAME, DIORAMA_VIEW } from './core.js';
-import { PLACES, PL, OSM, loadCampus, createMap, routeTo, routeSummary, MODE_LABEL, dist, source, buildBlocks, offRoute, routePoints } from './map.js';
+import { PLACES, PL, OSM, loadCampus, createMap, routeTo, routeSummary, MODE_LABEL, dist, source, buildBlocks, offRoute, routePoints, buildingAt } from './map.js';
 import { retrieve, KB } from './rag.js';
 import { certHTML } from './cert.js';
 import { ACCESS, accessFor, SRC_A, WELL } from './access.js';
@@ -96,7 +96,9 @@ $('layers').innerHTML = Object.entries(LAYERS).map(([k, v]) => `<label><input ty
 $('layers').onchange = e => { map.layers[e.target.dataset.layer] = e.target.checked; map.draw() };
 let GPS = null, ROUTE = null, routeCard = null, stepIdx = -1, gpsOn = false;
 const blocks = () => buildBlocks(reports, closures);
-function startLL() { if (NAV.on && POS) return POS; const v = $('startSel').value; if (v === 'gps' && GPS) return GPS; return (PL[v] || PL.newEng)?.ll || null }
+/* GPS 점은 지도에 그대로 표시하되(길에 붙이지 않는다), 건물 안이나 오차 범위 안에 건물이 있으면 그 건물에 있는 것으로 본다 */
+const gpsPlace = () => GPS ? buildingAt(GPS, Math.min(Math.max(gpsAcc, 10), 40)) : null;
+function startLL() { if (NAV.on && POS) return POS; const v = $('startSel').value; if (v === 'gps' && GPS) return gpsPlace()?.place.ll || GPS; return (PL[v] || PL.newEng)?.ll || null }
 const route = (dest, mode) => routeTo(dest, { start: startLL(), mode: mode || prof().mode, speed: prof().speed, clock: user?.type === 'blind', blocks: blocks() });
 function refreshSelects() {
   $('repPlace').innerHTML = placeOptions($('repPlace').value || 'main');
@@ -105,7 +107,7 @@ function refreshSelects() {
   $('startSel').value = PL[sv] || sv === 'gps' ? sv : 'newEng';
   map.me = startLL();
 }
-$('startSel').onchange = () => { navStop(); const v = $('startSel').value; manualStart = v !== 'gps'; if (v !== 'gps') { store.set('startB', v); gpsNote('고른 건물을 출발점으로 써요') } if (v === 'gps') { gpsOn && GPS ? gpsNote(`현재 위치를 출발점으로 쓰고 있어요 (오차 약 ${gpsAcc}m)`) : startGPS() } map.me = startLL(); if (ROUTE && !ROUTE.fail) showRoute(route(ROUTE.dest, ROUTE.mode), routeCard); map.draw() };
+$('startSel').onchange = () => { navStop(); const v = $('startSel').value; manualStart = v !== 'gps'; if (v !== 'gps') { map.meAcc = 0; store.set('startB', v); gpsNote('고른 건물을 출발점으로 써요') } if (v === 'gps') { gpsOn && GPS ? gpsNote(`현재 위치를 출발점으로 쓰고 있어요 (오차 약 ${gpsAcc}m)`) : startGPS() } map.me = startLL(); if (ROUTE && !ROUTE.fail) showRoute(route(ROUTE.dest, ROUTE.mode), routeCard); map.draw() };
 /* 위치는 알아서 잡는다: 권한이 있으면 켜자마자, 없으면 처음 묻거나 마이크를 누를 때 한 번 요청한다.
    캠퍼스 안에서 잡히면 출발점을 자동으로 "현재 위치"로 바꾸고, 못 잡거나 캠퍼스 밖이면 고른 건물(또는 "여기 어디야")을 쓴다.
    사용자가 출발 건물을 직접 고르면 그 선택을 존중해 자동으로 덮어쓰지 않는다. */
@@ -117,9 +119,12 @@ function startGPS(quiet) {
   navigator.geolocation.watchPosition(p => {
     const ll = [p.coords.latitude, p.coords.longitude]; gpsAcc = Math.round(p.coords.accuracy || 0);
     if (dist(ll, [37.558, 126.999]) < 1500) {
-      const first = !GPS; GPS = ll;
-      if (first && !manualStart && !NAV.on && $('startSel').value !== 'gps') { $('startSel').value = 'gps'; map.me = ll; if (ROUTE && !ROUTE.fail) showRoute(route(ROUTE.dest, ROUTE.mode), routeCard) }
-      gpsNote($('startSel').value === 'gps' ? `현재 위치를 출발점으로 쓰고 있어요 (오차 약 ${gpsAcc}m)` : `위치 확인됨 (오차 약 ${gpsAcc}m)`);
+      GPS = ll; const bp = gpsPlace(), big = gpsAcc > 60;
+      /* 오차가 60m를 넘으면(와이파이 위치 등) 출발점으로 쓰지 않는다. 좋아지면 그때 바꾼다 */
+      if (!big && !manualStart && !NAV.on && $('startSel').value !== 'gps') { $('startSel').value = 'gps'; if (ROUTE && !ROUTE.fail) showRoute(route(ROUTE.dest, ROUTE.mode), routeCard) }
+      const using = $('startSel').value === 'gps';
+      if (using || !manualStart) { map.me = ll; map.meAcc = gpsAcc }
+      gpsNote(big && !using ? `위치 오차가 약 ${gpsAcc}m로 커서 고른 건물을 출발점으로 써요. 와이파이 위치거나 실내일 수 있어요` : using ? `${bp ? bp.place.name + (bp.inside ? ' 안' : ' 바로 옆') + '으로 보고' : '현재 위치를'} 출발점으로 쓰고 있어요 (오차 약 ${gpsAcc}m)` : `위치 확인됨 (오차 약 ${gpsAcc}m)`);
       if (!NAV.sim) onPos(ll);
     } else { if (!GPS) { gpsNote('지금은 캠퍼스 밖이라 고른 건물을 출발점으로 써요'); if ($('startSel').value === 'gps') { $('startSel').value = store.get('startB', 'newEng'); map.me = startLL(); map.draw() } if (!quiet) say('지금 위치가 캠퍼스 밖이라 고른 건물을 출발점으로 쓸게요.') } }
   }, e => { gpsOn = false; gpsNote(e.code === 1 ? '위치 권한이 꺼져 있어 고른 건물을 출발점으로 써요' : '위치를 잡지 못해 고른 건물을 출발점으로 써요. 실내라면 "여기 어디야"로 맞출 수 있어요'); if ($('startSel').value === 'gps' && !GPS) { $('startSel').value = store.get('startB', 'newEng'); map.me = startLL(); map.draw() } if (!quiet) say('위치를 잡지 못해 고른 건물을 출발점으로 쓸게요.') }, { enableHighAccuracy: true, maximumAge: 5000 });
@@ -249,10 +254,12 @@ async function whereAmI() {
   if (ll) {
     const near = PLACES.filter(p => p.ll).map(p => ({ p, d: Math.round(dist(p.ll, ll)) })).sort((a, b) => a.d - b.d);
     const [a, b] = near, acc = gpsAcc && !NAV.sim ? ` 위치 오차는 약 ${gpsAcc}m예요.` : '';
-    text = a.d < 25 ? `지금 ${a.p.name} 바로 앞이에요.` : `지금 ${a.p.name}에서 약 ${Math.round(a.d / 5) * 5}m 떨어진 곳이에요.`;
-    if (b && b.d < 120) text += ` 다음으로 가까운 건물은 ${b.p.name}(약 ${Math.round(b.d / 5) * 5}m)이에요.`;
-    text += acc + (gpsAcc > 30 ? ' 오차가 커서 정확하지 않을 수 있어요. 간판을 찍어 확인할 수도 있어요.' : '');
-    cam = gpsAcc > 30; map.me = ll; map.focus(ll, .35);
+    const bp = buildingAt(ll, NAV.sim ? 8 : Math.min(Math.max(gpsAcc, 10), 40));
+    if (bp) { text = bp.inside ? `지금 ${bp.place.name} 안에 있는 것으로 보여요.` : `지금 ${bp.place.name} 바로 옆(약 ${Math.max(5, Math.round(bp.d / 5) * 5)}m)이에요.`; if (a.p === bp.place) near.shift() }
+    else text = `지금 ${a.p.name}에서 약 ${Math.round(a.d / 5) * 5}m 떨어진 곳이에요.`;
+    const nx = bp ? near[0] : b; if (nx && nx.d < 120) text += ` ${bp ? '가까운' : '다음으로 가까운'} 건물은 ${nx.p.name}(약 ${Math.round(nx.d / 5) * 5}m)이에요.`;
+    text += acc + (gpsAcc > 40 ? ' 오차가 커서 정확하지 않을 수 있어요. 간판을 찍어 확인할 수도 있어요.' : '');
+    cam = gpsAcc > 40; map.me = ll; map.meAcc = NAV.sim ? 0 : gpsAcc; map.focus(ll, .35);
     pipe([{ t: '위치 확인 (GPS)', d: `${ll.map(v => v.toFixed(5)).join(', ')}${gpsAcc ? ' · 오차 ' + gpsAcc + 'm' : ''}`, st: 'done' }, { t: '가까운 건물 찾기', d: near.slice(0, 3).map(x => `${x.p.name} ${x.d}m`).join(', '), st: 'done' }]);
   } else { text = `위치를 잡지 못했어요. 실내이거나 위치 권한이 꺼져 있을 수 있어요. 지금은 ${PL[$('startSel').value]?.name || '신공학관'}을 출발점으로 쓰고 있어요. 건물 간판을 카메라로 찍으면 위치를 확인해 드릴게요.`; cam = true }
   addMsg(box, 'a', `<div>${esc(text)}</div>${cam ? '<div class="row" style="margin-top:8px"><button class="btn alt sm" data-where-cam>카메라로 간판 찍어 확인하기</button></div>' : ''}`);
@@ -330,7 +337,7 @@ function simTick() {
   onPos([a[0] + (b[0] - a[0]) * NAV.t, a[1] + (b[1] - a[1]) * NAV.t]);
 }
 function onPos(ll) {
-  POS = ll; map.me = ll;
+  POS = ll; map.me = ll; map.meAcc = NAV.sim ? 0 : gpsAcc;
   if (!NAV.on || !ROUTE || ROUTE.fail) return map.draw();
   const left = Math.round(dist(ll, ROUTE.end));
   if (left < 12) { goStep(ROUTE.steps.length - 1, true); const name = ROUTE.dest.name; navStop(); say(`${name}에 도착했어요. 입구를 확인하려면 "여기 어디야"라고 말하세요.`); return }
