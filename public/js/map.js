@@ -1,6 +1,7 @@
 /* 무장애 캠퍼스 지도: 오픈스트리트맵 보행망 위에서 장애 유형별 비용으로 경로를 계산한다.
    데이터 순서: /api/campus(실시간 OSM) → 저장본 → 팀 디오라마 OSM 추출본(public/data/campus-fallback.json) */
 import { esc, store, OFFICIAL } from './core.js';
+import { LINKS } from './indoor.js';
 
 export const PLACES = OFFICIAL.map(([no, id, name, amen]) => ({ no, id, name, amen }));
 export const PL = Object.fromEntries(PLACES.map(p => [p.id, p]));
@@ -46,7 +47,17 @@ function buildGraph() {
   const adj = new Map(), add = (a, b, e) => { if (!adj.has(a)) adj.set(a, []); adj.get(a).push({ to: b, ...e }) };
   for (const w of OSM.ways) { if (w.k === 'campus') continue; for (let i = 1; i < w.n.length; i++) { const a = w.n[i - 1], b = w.n[i], pa = OSM.pts[a], pb = OSM.pts[b]; if (!pa || !pb) continue; const d = dist(pa, pb); add(a, b, { d, k: w.k, w }); add(b, a, { d, k: w.k, w }) } }
   G = { adj, ids: [...adj.keys()] };
+  /* 실내 연결(건물 사이 지름길)을 그래프에 잇는다. 위치는 두 건물에 가장 가까운 길 지점, 거리는 직선거리 + 층 이동 여유 40m로 추정 */
+  LINK_EDGES = [];
+  for (const l of LINKS) {
+    const A = PL[l.a], B = PL[l.b]; if (!A?.ll || !B?.ll) continue;
+    const na = nearestNode(A.ll).id, nb = nearestNode(B.ll).id, d = dist(OSM.pts[na], OSM.pts[nb]) + 40, k = l.via === 'stairs' ? 'steps' : 'indoor';
+    add(na, nb, { d, k, w: { id: l.id, wc: '', link: l, dir: 1 } }); add(nb, na, { d, k, w: { id: l.id, wc: '', link: l, dir: -1 } });
+    LINK_EDGES.push({ l, na, nb });
+  }
+  G.ids = [...adj.keys()];
 }
+export let LINK_EDGES = [];
 function nearestNode(ll, avoidRoad) { let best = null, bd = 1e9; for (const id of G.ids) { const p = OSM.pts[id]; const d = dist(p, ll) * (avoidRoad && G.adj.get(id).every(e => e.k === 'road') ? 1.6 : 1); if (d < bd) { bd = d; best = id } } return { id: best, d: bd } }
 const COST = { short: { foot: 1, indoor: 1, road: 1, steps: 1 }, safe: { foot: 1, indoor: 1, road: 2.5, steps: 3 }, wheel: { foot: 1, indoor: 1, road: 1.4, steps: Infinity } };
 export const MODE_LABEL = { short: '최단 거리', safe: '차도·계단 피하기', wheel: '계단 없는 길' };
@@ -71,13 +82,14 @@ function clockDir(delta) { delta = ((delta % 360) + 540) % 360 - 180; if (Math.a
 function plainDir(delta) { delta = ((delta % 360) + 540) % 360 - 180; if (Math.abs(delta) < 25) return '직진'; if (Math.abs(delta) > 150) return '뒤로 돌아'; return (Math.abs(delta) < 60 ? '살짝 ' : '') + (delta > 0 ? '오른쪽으로' : '왼쪽으로') }
 function makeSteps(r, endLL, dest, clock) {
   const segs = [];
-  for (const e of r.edges) { const a = OSM.pts[e.from], b = OSM.pts[e.to]; const br = bearing(a, b), k = e.k === 'indoor' ? 'foot' : e.k; const L = segs[segs.length - 1]; if (L && L.k === k && Math.abs(((br - L.br) % 360 + 540) % 360 - 180) < 30) { L.d += e.d; L.br = br; L.to = b } else segs.push({ k, d: e.d, br, br0: br, from: a, to: b }) }
-  const merged = []; for (const s of segs) { const L = merged[merged.length - 1]; if (L && s.d < 6 && s.k === L.k) { L.d += s.d; L.br = s.br; continue } merged.push(s) }
+  for (const e of r.edges) { const a = OSM.pts[e.from], b = OSM.pts[e.to]; const br = bearing(a, b), k = e.k === 'indoor' ? 'foot' : e.k; if (e.w.link) { segs.push({ k, d: e.d, br, br0: br, from: a, to: b, link: e.w.link, dir: e.w.dir }); continue } const L = segs[segs.length - 1]; if (L && !L.link && L.k === k && Math.abs(((br - L.br) % 360 + 540) % 360 - 180) < 30) { L.d += e.d; L.br = br; L.to = b } else segs.push({ k, d: e.d, br, br0: br, from: a, to: b }) }
+  const merged = []; for (const s of segs) { const L = merged[merged.length - 1]; if (L && !L.link && !s.link && s.d < 6 && s.k === L.k) { L.d += s.d; L.br = s.br; continue } merged.push(s) }
   const dirf = clock ? clockDir : plainDir, out = [];
   merged.forEach((s, i) => {
     const m = Math.max(1, Math.round(s.d / 5) * 5); const turn = i === 0 ? '출발해서' : dirf(s.br0 - merged[i - 1].br);
     let t = `${turn} ${m}m 이동`; if (s.k === 'steps') t = `${turn} 계단 구간 ${m}m. 난간을 잡고 천천히 가세요`; else if (s.k === 'road') t = `${turn} 차도 구간 ${m}m. 차량에 주의하세요`;
-    out.push({ t, k: s.k, d: s.d, at: s.from })
+    if (s.link) { const l = s.link, [fa, ff, ta, tf] = s.dir > 0 ? [l.a, l.af, l.b, l.bf] : [l.b, l.bf, l.a, l.af]; t = `실내 지름길: ${PL[fa].name} ${ff.join('·')}층으로 올라가 ${l.via === 'stairs' ? '계단 연결 통로' : '연결 통로'}로 ${PL[ta].name} ${tf.join('·')}층으로 건너가요. 실내 거리는 추정이에요` }
+    out.push({ t, k: s.link ? 'link' : s.k, d: s.d, at: s.from })
   });
   const last = Math.round(dist(OSM.pts[r.path[r.path.length - 1]], endLL));
   out.push({ t: `${dest.name}${last > 8 ? ` 출입구까지 약 ${last}m 남았어요` : ' 출입구에 도착했어요'}`, k: 'end', d: last, at: endLL });
@@ -143,7 +155,7 @@ export function routeTo(dest, o) {
   const hits = pr => act.filter(b => blockMult(b, mode, false) !== 1 && pr.path.some(id => dist(OSM.pts[id], b.ll) < b.r));
   const avoided = base && !partial ? hits(base).filter(b => !hits(r).includes(b)) : [];
   const detour = avoided.length && base ? Math.max(0, Math.round(pathLen(r) - pathLen(base))) : 0;
-  return { dest, mode, partial, through, passing: through ? hits(r) : [], avoided, detour, path: r.path, start: o.start, end, steps, total, min: Math.max(1, Math.round(total / (o.speed || 1) / 60)), nSteps: steps.filter(x => x.k === 'steps').length, nRoad: steps.filter(x => x.k === 'road').length };
+  return { dest, mode, partial, through, passing: through ? hits(r) : [], avoided, detour, path: r.path, start: o.start, end, steps, total, min: Math.max(1, Math.round(total / (o.speed || 1) / 60)), indoor: steps.some(x => x.k === 'link'), nSteps: steps.filter(x => x.k === 'steps').length, nRoad: steps.filter(x => x.k === 'road').length };
 }
 /* 경로 폴리라인까지의 최단 거리(m)와 가장 가까운 지점: 실시간 위치 추적용 */
 export function routePoints(R) { return [R.start, ...R.path.map(id => OSM.pts[id]), R.end] }
@@ -153,7 +165,7 @@ export function offRoute(R, ll) {
   return best;
 }
 export const toLL = (x, y) => [37.565 - y / M.ky, x / M.kx + 126.99];
-export function routeSummary(R) { if (!R) return ''; if (R.fail) return `${MODE_LABEL[R.mode]} 조건으로는 이어지는 길을 지도에서 찾지 못했어요`; return `${R.dest.name}${R.partial ? ' 근처' : ''}까지 약 ${Math.round(R.total)}m, ${R.min}분 (${MODE_LABEL[R.mode]}). 계단 ${R.nSteps}곳, 차도 ${R.nRoad}곳${R.partial ? '. 마지막 구간은 지도에 연결 정보가 없어요' : ''}${R.avoided?.length ? `. ${R.avoided.map(b => b.label).join(', ')} 때문에 ${R.detour > 5 ? R.detour + 'm 돌아가요' : '다른 길로 가요'}` : ''}${R.through ? `. 주의: ${R.passing.map(b => b.label).join(', ') || '통제 구간'}을 피하는 길이 없어 그 앞을 지나요` : ''}` }
+export function routeSummary(R) { if (!R) return ''; if (R.fail) return `${MODE_LABEL[R.mode]} 조건으로는 이어지는 길을 지도에서 찾지 못했어요`; return `${R.dest.name}${R.partial ? ' 근처' : ''}까지 약 ${Math.round(R.total)}m, ${R.min}분 (${MODE_LABEL[R.mode]}). 계단 ${R.nSteps}곳, 차도 ${R.nRoad}곳${R.indoor ? '. 실내 지름길 포함' : ''}${R.partial ? '. 마지막 구간은 지도에 연결 정보가 없어요' : ''}${R.avoided?.length ? `. ${R.avoided.map(b => b.label).join(', ')} 때문에 ${R.detour > 5 ? R.detour + 'm 돌아가요' : '다른 길로 가요'}` : ''}${R.through ? `. 주의: ${R.passing.map(b => b.label).join(', ') || '통제 구간'}을 피하는 길이 없어 그 앞을 지나요` : ''}` }
 
 /* ---------- 그리기 (지도마다 하나씩) ---------- */
 const SEVC = ['', '#0047c8', '#e08a00', '#c4161c'];
@@ -198,6 +210,7 @@ export function createMap(svg, opts = {}) {
     for (const p of PLACES) { if (!p.ll) continue; const [x, y] = xy(...p.ll), on = p === m.dest; s += `<text x="${x}" y="${y}" data-place="${p.id}" text-anchor="middle" dominant-baseline="middle" font-size="${fs * (on ? 1.25 : .95)}" font-weight="${on ? 800 : 700}" class="m-label${on ? ' on' : ''}" style="stroke-width:${fs * .35}">${p.no < 38 ? p.no + ' ' : ''}${esc(p.name)}</text>` }
     if (m.layers.reports) { const seen = {}; for (const r of m.reports.filter(r => r.open)) { const p = PL[r.place]; if (!p?.ll) continue; const k = seen[r.place] = (seen[r.place] || 0) + 1; const [x, y] = xy(...p.ll); const cx = x + fs * 2.2 + k * fs * .7, cy = y - fs * 1.3; s += `<g><circle cx="${cx}" cy="${cy}" r="${fs * .75}" fill="${SEVC[r.sev]}" stroke="#fff" stroke-width="${sw * 2}"/><text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-size="${fs}" font-weight="800" fill="#fff">!</text><title>${esc(r.cat + ': ' + r.summary)}</title></g>` } }
     if (m.layers.sos) for (const a of m.sos.filter(a => a.status === 'active' && a.ll)) { const [x, y] = xy(...a.ll); s += `<g><circle cx="${x}" cy="${y}" r="${sw * 22}" fill="#c4161c" opacity=".25"><animate attributeName="r" values="${sw * 10};${sw * 30};${sw * 10}" dur="1.6s" repeatCount="indefinite"/></circle><circle cx="${x}" cy="${y}" r="${sw * 8}" fill="#c4161c" stroke="#fff" stroke-width="${sw * 3}"/><text x="${x}" y="${y + fs * 1.7}" text-anchor="middle" font-size="${fs}" font-weight="800" style="fill:#c4161c;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">SOS ${esc(a.who)}</text></g>` }
+    for (const { l, na, nb } of LINK_EDGES) { const [x1, y1] = xy(...OSM.pts[na]), [x2, y2] = xy(...OSM.pts[nb]); s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" style="stroke:#7a3db8;stroke-width:${sw * 4};stroke-dasharray:${sw * 3} ${sw * 3}"><title>실내 연결: ${esc(l.note)}</title></line>` }
     for (const b of m.blocks) { const [x, y] = xy(...b.ll), rr = b.r; s += `<g><circle cx="${x}" cy="${y}" r="${rr}" style="fill:rgba(196,22,28,.22);stroke:#c4161c;stroke-width:${sw * 3};stroke-dasharray:${sw * 5} ${sw * 3}"/><text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="${fs * 1.2}" font-weight="900" style="fill:#c4161c;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">${b.kind === 'elevator' ? 'EV✕' : '공사'}</text><title>${esc(b.label)} (${b.src})</title></g>` }
     if (m.pin) { const [x, y] = xy(...m.pin); s += `<circle cx="${x}" cy="${y}" r="${sw * 8}" fill="#ffd400" stroke="#111" stroke-width="${sw * 3}"/>` }
     if (m.me) { const [x, y] = xy(...m.me); s += `<circle cx="${x}" cy="${y}" r="${sw * 9}" fill="#0047c8" stroke="#fff" stroke-width="${sw * 4}"/><text x="${x}" y="${y + fs * 1.6}" text-anchor="middle" font-size="${fs * .9}" font-weight="800" style="fill:#0047c8;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">${m.meLabel}</text>` }

@@ -4,6 +4,7 @@ import { PLACES, PL, OSM, loadCampus, createMap, routeTo, routeSummary, MODE_LAB
 import { retrieve, KB } from './rag.js';
 import { certHTML } from './cert.js';
 import { ACCESS, accessFor, SRC_A, WELL } from './access.js';
+import { elevatorAdvice, indoorInfo, ELEVATORS, LINKS, SRC_INDOOR } from './indoor.js';
 import { score, recommend as recommendAll, FLOW, NEED2SKILL } from './matchcore.js';
 
 let user = getUser();
@@ -122,7 +123,7 @@ async function loadFac() {
 let FAC = [];
 const norm = s => String(s || '').replace(/동국대학교|동국대|\s|\(.*?\)/g, '');
 const facFor = p => FAC.find(f => f.name && norm(f.name).includes(norm(p.name)));
-const placeInfo = p => { const f = facFor(p), ac = accessFor(p.id); return [p.amen && '편의시설: ' + p.amen, p.osm, ac.length && `현장 기록(${SRC_A.date} 보도): ` + ac.map(a => a.text).join(' '), WELL.includes(p.id) && '센터 설명: 시설이 비교적 잘 갖춰진 건물', f && f.facilities.length ? '공공데이터: ' + f.facilities.slice(0, 8).join(', ') : ''].filter(Boolean).join('. ') };
+const placeInfo = p => { const f = facFor(p), ac = accessFor(p.id); return [p.amen && '편의시설: ' + p.amen, p.osm, ac.length && `현장 기록(${SRC_A.date} 보도): ` + ac.map(a => a.text).join(' '), WELL.includes(p.id) && '센터 설명: 시설이 비교적 잘 갖춰진 건물', indoorInfo(p.id) && `실내 동선(${SRC_INDOOR}): ` + indoorInfo(p.id), f && f.facilities.length ? '공공데이터: ' + f.facilities.slice(0, 8).join(', ') : ''].filter(Boolean).join('. ') };
 
 const QA = [['시험시간 연장', '시험 2주 전까지'], ['강의자료 사전 제공', '대체자료 포함'], ['학습보조기기 대여', '확대기·노트북 등'], ['속기·수어통역 지원', '수업·특강'], ['이동 지원', '강의실 변경 포함'], ['개인별 교육지원계획 상담', '학기 초 일괄 신청']];
 /* ================= 통합 음성 비서 "베프" =================
@@ -134,6 +135,7 @@ const SYS_ASSIST = () => `너는 동국대학교 서울캠퍼스 장애학생을
 - intent는 하나만 고른다: navigate(어디로 가고 싶다) | info(건물·시설 정보) | support(시험 편의, 강의자료, 보조기기, 속기·수어, 이동 지원, 장학, 봉사시간 등 제도·행정 질문) | report(고장·공사·막힌 길 제보) | camera(앞을 봐 달라) | where(여기가 어딘지 모르겠다) | match(같이 갈 사람이 필요하다) | sos(위급하다) | other.
 - navigate, info: 목적지는 장소 목록의 id에서만 고른다. 경로를 자세히 설명하지 않는다(앱이 실제 지도로 계산한다). 목적지 정보와 주의 사항만 말한다. 통제(고장·공사)가 목적지나 가는 길에 관련되면 반드시 경고한다.
 - support: 반드시 [검색된 문서] 안의 내용만 근거로 답한다. 문서에 없는 기한, 금액, 연락처는 지어내지 않고 "센터 확인이 필요해요"라고 말한다. "학교 절차" 문서는 예시 규정일 수 있으니 최종 확인은 센터에서 한다고 한 번만 짧게 덧붙인다. 해야 할 일을 steps에, 신청이 필요한 제도면 apply에 신청 종류(${QA.map(q => q[0]).join(', ')} 중 하나)를, 근거로 쓴 문서 id를 cite에 넣는다.
+- 층을 말하면(예: 신공학관 5층) 장소 정보의 엘리베이터 운행 층을 보고 어느 엘리베이터를 타야 하는지, 타면 안 되는 엘리베이터는 무엇인지 알려 준다. 건물 사이 실내 연결이 도움이 되면 알려 주되, 계단 연결은 휠체어·보행 보조 사용자에게 권하지 않는다.
 - 모르는 사실은 지어내지 않는다. 사용자 프로필(${prof().label})에 맞춰 말한다: ${prof().needs}.
 - 반드시 아래 JSON 하나만 출력한다.
 {"reply":"답","intent":"navigate","destination":"장소 id 또는 null","warnings":["주의 사항"],"steps":["할 일"],"apply":null,"cite":["문서 id"]}`;
@@ -167,7 +169,10 @@ function demoAssist(q, docs) {
     const d = docs[0], sent = d.text.split(/(?<=다\.)\s*/).slice(0, 3).join(' ');
     return { ...base, reply: `${/거기|그 ?건물/.test(q) && last?.dest ? PLACE_NAME[last.dest] + '에서 따로 하지 않고 앱에서 바로 신청할 수 있어요. ' : ''}「${d.title}」에 따르면, ${sent}${d.kind === '학교 절차' ? ' 이 절차는 예시라 최종 확인은 센터에서 해 주세요.' : ''}`, intent: 'support', steps: d.apply ? ['신청서 초안 만들기', '내용 확인 후 센터에 제출', '센터 검토 후 교수님께 협조 요청 발송'] : [], apply: d.apply || null, cite: [d.id] };
   }
-  if (hit && /엘리베이터|경사로|휠체어|접근|계단/.test(q) && !/가는 ?길|안내/.test(q)) { const ac = accessFor(hit.id); return { ...base, reply: ac.length ? `${ac.map(x => x.text).join(' ')} ${ac.find(x => x.advice)?.advice || ''} (${SRC_A.name} ${SRC_A.date} 기준)` : `${hit.name}의 접근성 현장 기록은 아직 없어요.${placeInfo(hit) ? ' ' + placeInfo(hit) + '.' : ''}`, intent: 'info', destination: hit.id } }
+  const fl = +(q.match(/(\d{1,2}) ?층/) || [])[1] || 0;
+  if (hit && fl && ELEVATORS[hit.id]) { const lk = LINKS.find(l => (l.a === hit.id && l.af.includes(fl)) || (l.b === hit.id && l.bf.includes(fl))); return { ...base, reply: elevatorAdvice(hit.id, fl, hit.name) + (lk ? ` 참고로 ${lk.note}${prof().mode === 'wheel' ? '. 다만 계단이라 휠체어로는 갈 수 없어요' : ''}.` : ''), intent: 'info', destination: hit.id } }
+  if (/지름길|연결 ?통로|이어져|건너/.test(q)) { const ls = LINKS.filter(l => !hit || l.a === hit.id || l.b === hit.id); return { ...base, reply: ls.length ? ls.map(l => l.note).join('. ') + (prof().mode === 'wheel' ? '. 계단이라 휠체어로는 이용할 수 없어요.' : '.') : '등록된 실내 연결 정보가 없어요.', intent: 'info', destination: hit?.id || null } }
+  if (hit && /엘리베이터|경사로|휠체어|접근|계단/.test(q) && !/가는 ?길|안내/.test(q)) { const ac = accessFor(hit.id); return { ...base, reply: ac.length ? `${ac.map(x => x.text).join(' ')} ${ac.find(x => x.advice)?.advice || ''} (${SRC_A.name} ${SRC_A.date} 기준)` : indoorInfo(hit.id) ? `${hit.name}: ${indoorInfo(hit.id)}.` : `${hit.name}의 접근성 현장 기록은 아직 없어요.${placeInfo(hit) ? ' ' + placeInfo(hit) + '.' : ''}`, intent: 'info', destination: hit.id } }
   if (/화장실/.test(q)) return mk(PL.lib, '장애인 화장실은 중앙도서관, 혜화관, 신공학관 등에 있어요. 가까운 중앙도서관으로 안내할게요.');
   if (/엘리베이터/.test(q) && !hit) { const b = blocks().filter(b => b.kind === 'elevator'); return { ...base, reply: b.length ? `${b.map(x => x.label).join(', ')} 상태예요. 휠체어 경로는 그 지점을 피해서 계산해요.` : '지금 고장으로 등록된 엘리베이터는 없어요.', intent: 'info' } }
   if (/밥|식당|점심|학식/.test(q)) return mk(PL.sangrok, '학생식당 상록원으로 안내할게요.');
@@ -308,7 +313,7 @@ $('chat').addEventListener('click', e => {
   if (b.dataset.applyType) { tab('support'); applyForm(b.dataset.applyType) }
   if (b.dataset.jump === 'match') { tab('match'); showSeg('mx', 'mx-', 'new') }
 });
-['다음 수업 강의실 어디야?', '명진관 가는 길 알려줘', '거기 엘리베이터 있어?', '시험시간 연장 어떻게 신청해?', '여기 어디야', '같이 갈 사람이 필요해'].forEach(c => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = c; b.onclick = () => ask(c); $('chips').append(b) });
+['다음 수업 강의실 어디야?', '명진관 가는 길 알려줘', '거기 엘리베이터 있어?', '신공학관 5층 가려면 어느 엘리베이터 타?', '시험시간 연장 어떻게 신청해?', '여기 어디야', '같이 갈 사람이 필요해'].forEach(c => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = c; b.onclick = () => ask(c); $('chips').append(b) });
 const ask = (q, box) => followUp(q) ? (addMsg(box || ($('v-support').classList.contains('on') ? 'supChat' : 'chat'), 'u', esc(q)), afterReply(Promise.resolve())) : assist(q, box);
 $('askForm').onsubmit = e => { e.preventDefault(); ask($('askIn').value, 'chat'); $('askIn').value = '' };
 
