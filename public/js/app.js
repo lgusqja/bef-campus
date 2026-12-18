@@ -69,7 +69,7 @@ $('voiceBtn').onclick = () => { voice.set(!voice.on); syncVoice() };
 syncVoice();
 $('meBtn').onclick = () => user ? tab('profile') : openLogin();
 function syncHeader() {
-  $('meAv').textContent = user?.name?.[0] || ''; $('meAv').hidden = !user; $('meName').textContent = user ? user.name : '회원가입'; document.body.classList.toggle('guest', !user); $('meBtn').setAttribute('aria-label', user ? '내 활동' : '회원가입 또는 로그인');
+  $('meAv').textContent = user?.name?.[0] || ''; $('meAv').hidden = !user; $('meName').textContent = user ? user.name : '회원가입'; document.body.classList.toggle('guest', !user); $('inBtn').hidden = !!user; $('meBtn').setAttribute('aria-label', user ? '내 활동' : '회원가입 또는 로그인');
   $('prof').value = myType(); $('aiStat').textContent = AI.mode() === 'demo' ? 'AI 미연결' : 'AI 연결됨'; $('aiStat').classList.toggle('demo', AI.mode() === 'demo'); $('aiStat').title = AI.label(); $('pModel').textContent = AI.label();
   $('sRep').textContent = openReps().length; $('sAi').textContent = AI.stats.calls; $('sMs').textContent = AI.stats.ms ? (AI.stats.ms / 1000).toFixed(1) + '초' : '-';
 }
@@ -90,7 +90,18 @@ $('loginForm').onsubmit = e => {
   const role = document.querySelector('[name=role]:checked').value, picks = [...$('lgNeeds').querySelectorAll('input:checked')].map(i => i.value);
   user = { id: uid('u'), name: $('lgName').value.trim(), email, role, type: $('lgType').value, needs: role === 'student' ? picks : [], skills: role === 'helper' ? picks : [], verified: false, joined: Date.now() };
   if (role === 'helper') { const h = { id: uid('h'), name: user.name, dept: '동국대학교', skills: picks, manner: 5, hours: 0, done: 0, rate: 1, verified: false, near: 'newEng' }; helpers.push(h); DB.save('helpers', helpers); user.hid = h.id }
+  const acc = store.get('accounts', {}); acc[email.toLowerCase()] = user; store.set('accounts', acc);
   finishLogin();
+};
+/* 로그인: 이 기기에서 가입했던 이메일로 프로필을 다시 불러온다(비밀번호 없음, 기기에만 저장) */
+$('inBtn').onclick = () => { $('inNote').hidden = true; $('signin').showModal(); $('inEmail').focus() };
+$('inJoin').onclick = () => { $('signin').close(); openLogin() };
+$('signin').addEventListener('click', e => { if (e.target.closest('[data-close]')) $('signin').close() });
+$('signinForm').onsubmit = e => {
+  e.preventDefault(); const u = store.get('accounts', {})[$('inEmail').value.trim().toLowerCase()];
+  if (!u) { $('inNote').textContent = '가입된 이메일이 없어요. 회원가입을 해 주세요'; $('inNote').hidden = false; return }
+  user = u; if (user.hid && !helpers.some(h => h.id === user.hid)) { helpers.push({ id: user.hid, name: user.name, dept: '동국대학교', skills: user.skills || [], manner: 5, hours: 0, done: 0, rate: 1, verified: false, near: 'newEng' }); DB.save('helpers', helpers) }
+  $('signin').close(); finishLogin();
 };
 function finishLogin() { setUser(user); voice.set(user.type !== 'deaf'); syncVoice(); $('login').close(); syncHeader(); renderAll(); syncV(); say(`${user.name}님, 베프캠퍼스에 오신 걸 환영해요.` + (user.type === 'blind' ? ' 화면 어디든 누른 채로 말하고, 다 말하면 손을 떼세요. 뭐 할 수 있어, 라고 물으면 할 수 있는 일을 알려 드려요.' : '')) }
 
@@ -973,7 +984,7 @@ function renderSup() {
 
 /* ================= 프로필 ================= */
 function renderProfile() {
-  if (!user) { $('pfBox').innerHTML = emptyHTML('heart', '가입하면 활동이 여기에 모여요', '<button class="btn" id="pfLogin">회원가입 · 로그인</button>'); $('pfLogin').onclick = openLogin; return }
+  if (!user) { $('pfBox').innerHTML = emptyHTML('heart', '가입하면 활동이 여기에 모여요', '<button class="btn" id="pfLogin">회원가입</button>'); $('pfLogin').onclick = openLogin; return }
   const h = meHelper(), mineM = matches.filter(m => m.by === user.name || (user.hid && m.helper === user.hid));
   const done = mineM.filter(m => m.status === 'done'), ok = done.filter(m => m.approved || m.cert), wait = mineM.filter(m => m.status === 'done' && !(m.approved || m.cert)).length + mineM.filter(m => m.status === 'ended').length;
   const hrs = ok.reduce((a, m) => a + (m.hours || 0), 0), myMeet = meetups.filter(m => m.members.includes(user.name));

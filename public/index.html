@@ -21,6 +21,7 @@
 <header class="top"><div class="hin">
   <a class="logo" href="#home"><span class="mk" aria-hidden="true"><svg viewBox="0 0 80 80" fill="#fff"><circle cx="17" cy="62" r="5.5"/><circle cx="31" cy="48" r="5.5"/><circle cx="45" cy="34" r="5.5"/><circle cx="28" cy="69" r="5.5" fill-opacity=".6"/><circle cx="42" cy="55" r="5.5" fill-opacity=".6"/><circle cx="56" cy="41" r="5.5" fill-opacity=".6"/><circle cx="64" cy="20" r="8.5"/></svg></span><span>베프캠퍼스<small>Barrier-Free Friend Campus</small></span></a>
   <div class="sp"></div>
+  <button class="pill" id="inBtn" hidden>로그인</button>
   <button class="pill" id="meBtn" aria-label="내 활동"><span class="who"><span class="av" id="meAv">?</span><span class="hide-m" id="meName">로그인</span></span></button>
 </div></header>
 
@@ -146,8 +147,15 @@
 <button class="fab asst" id="asstFab" aria-label="베프에게 말하기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="30" height="30"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
 <button class="fab" id="sosBtn" aria-label="SOS 긴급 호출"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="M12 8v5M12 16v.5"/></svg>SOS</span></button>
 
+<dialog id="signin"><form class="dbody" id="signinForm">
+  <div class="sheethead"><h2>로그인</h2><button type="button" class="x" data-close aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <label>이메일<input type="email" id="inEmail" required placeholder="name@example.com" autocomplete="email"></label>
+  <p class="note warn" id="inNote" hidden></p>
+  <div class="row"><button class="btn y">로그인</button><button type="button" class="btn alt" id="inJoin">회원가입</button></div>
+</form></dialog>
+
 <dialog id="login"><form class="dbody" id="loginForm">
-  <div class="sheethead"><h2>회원가입 · 로그인</h2><button type="button" class="x" data-close aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="sheethead"><h2>회원가입</h2><button type="button" class="x" data-close aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <label>이름<input type="text" id="lgName" required autocomplete="name"></label>
   <label>이메일<input type="email" id="lgEmail" required placeholder="name@example.com" autocomplete="email"></label>
   <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:8px">어떻게 참여하나요?</legend>

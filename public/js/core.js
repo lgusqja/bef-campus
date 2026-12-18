@@ -68,7 +68,7 @@ export const PROFILES = {
 export const NEEDS = ['휠체어 이동 보조', '시각 안내', '청각·수어', '필기 도우미', '의료적 지원', '대독·대필'];
 export const SKILLS = ['휠체어 이동 보조', '시각 안내', '수어 가능', '필기 도우미', '대독·대필', '응급처치 교육 이수'];
 export function getUser() { return store.get('user', null) }
-export function setUser(u) { store.set('user', u); emit('user', u) }
+export function setUser(u) { store.set('user', u); if (u?.email) { const a = store.get('accounts', {}); a[u.email.toLowerCase()] = u; store.set('accounts', a) } emit('user', u) }
 export const isHelper = u => (u || getUser())?.role === 'helper';
 
 /* ---------- 음성 ---------- */

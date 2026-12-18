@@ -500,3 +500,11 @@ h2.sec{font-size:20px}
 .setcard h3{margin-bottom:4px}
 .setcard .rowline{min-height:64px;padding:12px 0}
 .setcard .k{display:block;font-size:16px;font-weight:500;color:var(--ink);line-height:1.4}
+
+/* 홈의 도움 요청 타일: 진한 주황 면 대신 옅은 주황 */
+.tile.main{background:var(--brand-soft);color:var(--ink)}
+.tile.main .ic{background:var(--brand);color:var(--brand-ink)}
+.tile.main small{color:var(--brand-text);opacity:1}
+/* 로그인 버튼: 회원가입 위(큰 화면), 왼쪽(휴대폰) */
+#inBtn{justify-content:center;font-weight:600;background:var(--card)}
+@media(min-width:900px){#inBtn{order:2}}
