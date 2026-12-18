@@ -64,8 +64,6 @@ segs('mx', 'mx-');
 
 $('prof').innerHTML = Object.entries(PROFILES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
 $('prof').onchange = () => { if (user) { user.type = $('prof').value; setUser(user) } else store.set('gtype', $('prof').value); voice.set(myType() !== 'deaf'); syncVoice(); syncHeader(); if (ROUTE && !ROUTE.fail) showRoute(route(ROUTE.dest), routeCard); say(prof().label + ' 프로필로 바꿨어요. 경로는 ' + MODE_LABEL[prof().mode] + ' 기준이에요.') };
-$('bigBtn').onclick = () => { const on = document.body.classList.toggle('big'); $('bigBtn').setAttribute('aria-pressed', on); store.set('big', on) };
-if (store.get('big', false)) { document.body.classList.add('big'); $('bigBtn').setAttribute('aria-pressed', true) }
 const syncVoice = () => { $('voiceBtn').setAttribute('aria-pressed', voice.on); $('voiceBtn').textContent = voice.on ? '켜짐' : '꺼짐' };
 $('voiceBtn').onclick = () => { voice.set(!voice.on); syncVoice() };
 syncVoice();

@@ -21,7 +21,6 @@
 [hidden]{display:none!important}
 html{scroll-padding-top:90px}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
-body.big{font-size:19px}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 a{color:var(--brand-text)}
@@ -71,7 +70,6 @@ footer{font-size:12.5px;color:var(--mute);line-height:1.7}
   nav.tabs button:hover{background:var(--card);color:var(--ink)}
   nav.tabs button[aria-selected=true]{background:var(--brand-soft);color:var(--brand-text)}
   header.top .sp{display:none}
-  #bigBtn{order:2;justify-content:center}
   #meBtn{order:3;justify-content:flex-start}
   .shell2{grid-column:2;max-width:760px;width:100%;margin:0 auto;padding:40px 28px 40px;display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
   footer{grid-column:2;max-width:760px;width:100%;margin:0 auto;padding:0 28px 40px}
