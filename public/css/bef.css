@@ -1059,4 +1059,6 @@ ul.fx{margin:0;padding-left:20px;display:grid;gap:8px;line-height:1.6}
 #repBtn{justify-content:center;width:36px;height:36px;min-height:36px;padding:0;border-radius:50%;flex:none;align-self:center}
 #repBtn span{display:none}
 #repBtn svg{width:16px;height:16px}
-@media(min-width:861px){#repBtn{align-self:flex-start;margin-left:4px}}
+/* 로그인하면 제보 아이콘이 로그아웃 왼쪽에 온다. 로그인 전에는 로그인 버튼 위 */
+body:not(.guest) #repBtn{order:1}body:not(.guest) #pfOut{order:2}
+@media(min-width:861px){.account-actions{flex-direction:row;flex-wrap:wrap;align-items:center}#inBtn,#meBtn{flex:1 0 100%}#repBtn{margin-left:4px}}
