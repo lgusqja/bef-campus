@@ -1041,7 +1041,7 @@ function sendSOS() {
   const a = { id: uid('sos'), t: Date.now(), who: user?.name || '익명', type: prof().label, ll: sosLL, where: sosWhere, guardian: user?.guardian || '', status: 'active' };
   sos.unshift(a); DB.save('sos', sos, 'sos'); emit('sos', a); map.sos = sos; map.draw();
   $('sosCount').textContent = '✓'; $('sosMsg').textContent = '보호자, 장애학생지원센터, 근처 도우미에게 위치를 보냈어요. 도움이 오고 있어요.'; $('sosCancel').textContent = '닫기';
-  say('위치를 보냈어요. 도움이 오고 있어요. 생명이 위급하면 119 전화를 누르세요.');
+  say('위치를 보냈어요. 도움이 오고 있어요.');
 }
 $('sosNow').onclick = sendSOS;
 $('sosCancel').onclick = () => { clearInterval(sosT); $('sosDlg').close(); if (!$('sosNow').disabled) say('긴급 호출을 취소했어요.') };
