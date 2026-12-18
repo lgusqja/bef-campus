@@ -12,7 +12,6 @@ const ICON = {
   senior: svg('<circle cx="11" cy="4" r="2"/><path d="m8 21 2-6 3 2v4M8 12l2-4 3 1 2 4M17 11v10"/>'),
   blind: svg('<circle cx="8" cy="4" r="2"/><path d="m6 21 2-6 3 2v4M5 12l3-4 4 2M12 10l8 11"/>'),
   deaf: svg('<path d="M6 9a6 6 0 1 1 10 4.5c-1.5 1.2-2 2-2 3.5a3 3 0 0 1-6 0"/><path d="M10 9a2 2 0 1 1 3 1.7M3 3l18 18"/>'),
-  mind: svg('<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V6a3 3 0 0 0-3-2zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/>'),
   here: svg('<path d="m3 11 18-8-8 18-2-8z"/>'),
   swap: svg('<path d="M7 4v16M3 8l4-4 4 4M17 20V4M21 16l-4 4-4-4"/>'),
   play: svg('<path d="M7 4v16l13-8z"/>'),

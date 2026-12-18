@@ -775,7 +775,7 @@ body.on-assist .dway-frame{height:min(520px,56vh)}
 .dway-key i{display:inline-block;width:16px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
 .dway-tip{display:inline-flex;align-items:center;gap:4px;margin-left:auto}
 .dway-tip svg{width:15px;height:15px;color:var(--brand-text)}
-.dway-modes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;background:var(--card);border-radius:var(--r-sm);padding:4px}
+.dway-modes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;background:var(--card);border-radius:var(--r-sm);padding:4px}
 .dway-modes button{border:0;background:none;color:var(--ink);border-radius:12px;min-height:56px;padding:6px 2px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:13px;font-weight:700;transition:background .15s var(--ease)}
 .dway-modes button:hover{background:var(--surface)}
 .dway-modes button[aria-checked=true]{background:var(--brand);color:var(--brand-ink)}
