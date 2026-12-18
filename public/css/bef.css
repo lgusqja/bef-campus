@@ -964,3 +964,16 @@ nav.side .nb.mute{background:var(--card);color:var(--mute)}
 .report .kpis.rk div{box-shadow:none;background:var(--card);padding:14px 16px}.report .kpis.rk b{font-size:24px}
 .report pre.memo{background:var(--card);color:var(--ink);border-radius:var(--r-sm);padding:16px 20px;white-space:pre-wrap;font:15px/1.7 var(--font-sans)}
 @media print{.report .kpis.rk div{border:1px solid #ccc}}
+
+/* 도움 요청 게시판: 제목과 상태만 보이고 누르면 펼쳐진다 */
+.brd{background:var(--surface);border-radius:20px;box-shadow:var(--sh)}
+.brd.mine{box-shadow:var(--sh),inset 0 0 0 2px var(--brand)}
+.brd summary{display:flex;align-items:center;gap:12px;min-height:56px;padding:12px 16px;cursor:pointer;list-style:none;border-radius:20px}
+.brd summary::-webkit-details-marker{display:none}
+.brd summary b{flex:1;min-width:0;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brd summary .status{flex:none;min-width:68px;text-align:center}
+.brd summary svg{flex:none;width:20px;height:20px;color:var(--mute);transition:transform .15s var(--ease)}
+.brd[open] summary svg{transform:rotate(90deg)}
+.brd[open] summary b{white-space:normal}
+.brd .mc,.brd .mc.mine{background:none;box-shadow:none;border-radius:0;padding:4px 16px 16px}
+.brd .mc h3{display:none}
