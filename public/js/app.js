@@ -150,6 +150,7 @@ const QA = [['시험시간 연장', '시험 2주 전까지'], ['강의자료 사
 const SYS_ASSIST = () => `너는 동국대학교 서울캠퍼스 장애학생을 돕는 음성 비서 "베프"다. 길 안내, 편의지원 행정 안내, 배리어 제보, 동행 매칭, 긴급 호출을 한 대화에서 처리한다.
 규칙:
 - 답은 ${user?.type === 'deaf' ? '화면에 글로 보인다' : '소리로 읽힌다'}. 2~4문장, 짧고 구체적으로. 최근 대화를 이어받아 "거기", "그 건물" 같은 말을 이해한다.
+- 지금 어디 있는지 묻는 말(여기 어디야, 내 위치 알려 줘, GPS로 어디인지)은 intent를 where로 한다. 앱이 GPS로 답한다. camera는 사용자가 앞을 봐 달라거나 사진·카메라를 말했을 때만 고른다.
 - intent는 하나만 고른다: navigate(어디로 가고 싶다) | info(건물·시설 정보) | support(시험 편의, 강의자료, 보조기기, 속기·수어, 이동 지원, 장학, 봉사시간 등 제도·행정 질문) | report(고장·공사·막힌 길 제보) | camera(앞을 봐 달라) | where(여기가 어딘지 모르겠다) | match(같이 갈 사람이 필요하다) | sos(위급하다) | other.
 - navigate, info: 목적지는 장소 목록의 id에서만 고른다. 경로를 자세히 설명하지 않는다(앱이 실제 지도로 계산한다). 목적지 정보와 주의 사항만 말한다. 통제(고장·공사)가 목적지나 가는 길에 관련되면 반드시 경고한다.
 - support: 반드시 [검색된 문서] 안의 내용만 근거로 답한다. 문서에 없는 기한, 금액, 연락처는 지어내지 않고 "센터 확인이 필요해요"라고 말한다. "학교 절차" 문서는 예시 규정일 수 있으니 최종 확인은 센터에서 한다고 한 번만 짧게 덧붙인다. 해야 할 일을 steps에, 신청이 필요한 제도면 apply에 신청 종류(${QA.map(q => q[0]).join(', ')} 중 하나)를, 근거로 쓴 문서 id를 cite에 넣는다.
@@ -235,8 +236,28 @@ function quickCommand(q) {
   if (/^(다시|다시말해줘|다시들려줘|뭐라고)/.test(s)) { say(voice.last); return true }
   if (/^(그만|멈춰|조용|안내끝|안내종료|대화끝)/.test(s)) { hush(); navStop(); setConvo(false); toast('안내와 연속 대화를 멈췄어요'); return true }
   if (/살려|위급|응급|쓰러|SOS|에스오에스|긴급호출/i.test(s)) { $('sosBtn').click(); return true }
-  if (/여기(가)?어디|내위치|지금어디/.test(s)) { openWhere(); return true }
+  if (/(사진|카메라|간판).*(어디|위치)|(어디|위치).*(사진|카메라|찍)/.test(s)) { openWhere(); return true }
+  if (/여기(가|는)?어디|내위치|지금어디|현재위치|어디(에)?있(어|는지|냐)|위치(알려|확인|가어디)/.test(s)) { whereAmI(); return true }
   return false;
+}
+/* "여기 어디야": 먼저 GPS로 가장 가까운 건물을 말로 답한다. 위치가 안 잡힐 때만 카메라 확인을 권한다(자동으로 켜지 않는다) */
+async function whereAmI() {
+  const box = $('v-support').classList.contains('on') ? 'supChat' : 'chat';
+  let ll = (NAV.on && POS) || GPS;
+  if (!ll && navigator.geolocation) { startGPS(true); for (let i = 0; i < 12 && !GPS; i++) await new Promise(r => setTimeout(r, 400)); ll = GPS }
+  let text, cam = false;
+  if (ll) {
+    const near = PLACES.filter(p => p.ll).map(p => ({ p, d: Math.round(dist(p.ll, ll)) })).sort((a, b) => a.d - b.d);
+    const [a, b] = near, acc = gpsAcc && !NAV.sim ? ` 위치 오차는 약 ${gpsAcc}m예요.` : '';
+    text = a.d < 25 ? `지금 ${a.p.name} 바로 앞이에요.` : `지금 ${a.p.name}에서 약 ${Math.round(a.d / 5) * 5}m 떨어진 곳이에요.`;
+    if (b && b.d < 120) text += ` 다음으로 가까운 건물은 ${b.p.name}(약 ${Math.round(b.d / 5) * 5}m)이에요.`;
+    text += acc + (gpsAcc > 30 ? ' 오차가 커서 정확하지 않을 수 있어요. 간판을 찍어 확인할 수도 있어요.' : '');
+    cam = gpsAcc > 30; map.me = ll; map.focus(ll, .35);
+    pipe([{ t: '위치 확인 (GPS)', d: `${ll.map(v => v.toFixed(5)).join(', ')}${gpsAcc ? ' · 오차 ' + gpsAcc + 'm' : ''}`, st: 'done' }, { t: '가까운 건물 찾기', d: near.slice(0, 3).map(x => `${x.p.name} ${x.d}m`).join(', '), st: 'done' }]);
+  } else { text = `위치를 잡지 못했어요. 실내이거나 위치 권한이 꺼져 있을 수 있어요. 지금은 ${PL[$('startSel').value]?.name || '신공학관'}을 출발점으로 쓰고 있어요. 건물 간판을 카메라로 찍으면 위치를 확인해 드릴게요.`; cam = true }
+  addMsg(box, 'a', `<div>${esc(text)}</div>${cam ? '<div class="row" style="margin-top:8px"><button class="btn alt sm" data-where-cam>카메라로 간판 찍어 확인하기</button></div>' : ''}`);
+  HIST = [...HIST, { q: '여기 어디야', a: text }].slice(-6);
+  afterReply(say(text));
 }
 function openWhere() { tab('eye'); setCamMode('where'); say('여기 어디야 모드예요. 건물 간판이나 안내판이 보이게 찍어 주세요.').then(() => { if (stream) $('snap').click() }) }
 async function assist(q, box) {
@@ -252,6 +273,7 @@ async function assist(q, box) {
       { t: '함께 넣은 맥락', d: `최근 대화 ${HIST.length}턴, ${stu()}, 위치 ${whereNow()}, 시간표 ${todayTT().length}개, 건물 ${PLACES.length}곳${FAC.length ? ' + 공공데이터 편의시설' : ''}, 통제 ${blocks().length}곳, 열린 제보 ${openReps().length}건` }],
     system: SYS_ASSIST(), user: assistUser(q, docs, plan), demo: () => demoAssist(q, docs, plan)
   });
+  if (out.intent === 'where') return whereAmI();
   const p = PL[out.destination], sup = out.intent === 'support';
   HIST = [...HIST, { q, a: String(out.reply || '').slice(0, 240), dest: p?.id || HIST[HIST.length - 1]?.dest }].slice(-6);
   let h = `<div>${esc(out.reply)}</div>`;
@@ -272,7 +294,6 @@ async function assist(q, box) {
   const done = say(out.reply + (fact && !out.reply.includes('엘리베이터') ? ' 참고로 ' + fact : '') + (R && !R.fail ? ' ' + routeSummary(R) + '. 안내를 시작하려면 "시작"이라고 말하세요.' : '') + (sup && out.apply ? ' 신청서를 만들려면 "신청서 만들어 줘"라고 말하세요.' : ''));
   PENDING = R && !R.fail ? { kind: 'nav', card } : sup && out.apply ? { kind: 'apply', type: out.apply } : null;
   if (out.intent === 'camera') { tab('eye') }
-  if (out.intent === 'where') openWhere();
   if (out.intent === 'report') { tab('report'); $('repText').value = q; if (p) $('repPlace').value = p.id }
   if (out.intent === 'sos') $('sosBtn').click();
   afterReply(done);
@@ -342,6 +363,7 @@ $('chat').addEventListener('click', e => {
   if (b.dataset.go === 'match') { tab('match'); showSeg('mx', 'mx-', 'new'); $('mPlace').value = ROUTE?.dest?.id || 'lib'; $('mCat').value = '수업 이동' }
   if (b.dataset.applyType) { tab('support'); applyForm(b.dataset.applyType) }
   if (b.dataset.jump === 'match') { tab('match'); showSeg('mx', 'mx-', 'new') }
+  if (b.hasAttribute('data-where-cam')) openWhere();
 });
 ['다음 수업 강의실 어디야?', '명진관 가는 길 알려줘', '거기 엘리베이터 있어?', '신공학관 5층 가려면 어느 엘리베이터 타?', '시험시간 연장 어떻게 신청해?', '여기 어디야', '같이 갈 사람이 필요해'].forEach(c => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = c; b.onclick = () => ask(c); $('chips').append(b) });
 const ask = (q, box) => followUp(q) ? (addMsg(box || ($('v-support').classList.contains('on') ? 'supChat' : 'chat'), 'u', esc(q)), afterReply(Promise.resolve())) : assist(q, box);
