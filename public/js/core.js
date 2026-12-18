@@ -34,7 +34,7 @@ export const DB = {
 };
 /* 기기 간 공유: 서버(/api/db)에 저장소가 있으면 저장할 때 올리고 3초마다 바뀐 것을 받아 온다.
    서버가 없거나 저장소가 없으면 조용히 브라우저 저장소만 쓴다(같은 브라우저의 탭끼리는 BroadcastChannel로 공유). */
-const SHARED = ['reports', 'matches', 'helpers', 'supports', 'posts', 'sos', 'closures'];
+const SHARED = ['reports', 'matches', 'helpers', 'supports', 'posts', 'sos', 'closures', 'meetups'];
 let ver = store.get('dbver', {}), pushing = 0;
 async function push(k, v) {
   if (!DB.shared || !SHARED.includes(k)) return;

@@ -8,7 +8,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
    - 둘 다 안 되면 persistent:false 로 답하고, 앱은 브라우저 저장소만으로 동작한다
    GET /api/db → {persistent, v:{키:버전}, d:{키:값}}   GET ?since=버전합 으로 바뀐 것만
    POST {k, value} → 그 키를 통째로 바꾼다(마지막 쓰기 우선) */
-const KEYS = ['reports', 'matches', 'helpers', 'supports', 'posts', 'sos', 'closures'];
+const KEYS = ['reports', 'matches', 'helpers', 'supports', 'posts', 'sos', 'closures', 'meetups'];
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '';
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '';
 const FILE = new URL('../.data/db.json', import.meta.url);

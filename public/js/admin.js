@@ -5,8 +5,8 @@ import { recommend, FLOW } from './matchcore.js';
 import { certHTML, nextCertNo } from './cert.js';
 import { ACCESS, SRC_A, PAST_CLOSURES } from './access.js';
 
-let reports, matches, helpers, supports, sos, closures;
-const reload = () => { reports = DB.load('reports'); matches = DB.load('matches'); helpers = DB.load('helpers'); supports = DB.load('supports'); sos = DB.load('sos'); closures = DB.load('closures') || [] };
+let reports, matches, helpers, supports, sos, closures, meetups;
+const reload = () => { reports = DB.load('reports'); matches = DB.load('matches'); helpers = DB.load('helpers'); supports = DB.load('supports'); sos = DB.load('sos'); closures = DB.load('closures') || []; meetups = DB.load('meetups') || [] };
 reload();
 const SEVC = ['', '#0047c8', '#e08a00', '#c4161c'], SEVT = ['', '불편', '우회 필요', '통행 불가'];
 const ST = Object.fromEntries(FLOW);
@@ -101,16 +101,38 @@ $('supL').onclick = async e => {
 };
 
 /* ---------- 활동확인서 ---------- */
+const approved = m => !!(m.approved || m.cert);
 function renderCert() {
-  const done = matches.filter(m => m.status === 'done'), hrs = done.reduce((a, m) => a + (m.hours || 0), 0);
-  $('ck').innerHTML = [[hrs, '이번 학기 봉사시간'], [done.filter(m => m.cert).length, '발급 완료'], [done.filter(m => !m.cert).length, '발급 대기'], [new Set(done.map(m => m.helper)).size, '참여 도우미'], [done.filter(m => m.cert && m.credit).length, '학점 연계 신청']].map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('');
-  $('cT').innerHTML = `<tr><th>도우미</th><th>활동</th><th>일시</th><th>시간</th><th>상태</th><th></th></tr>` + done.sort((a, b) => (a.cert ? 1 : 0) - (b.cert ? 1 : 0) || b.when - a.when).map(m => `<tr><td><b>${esc(hName(m.helper))}</b><div class="note">${esc(helpers.find(h => h.id === m.helper)?.dept || '')}</div></td><td>${esc(m.cat)} · ${esc(m.title)}<div class="note">요청 ${esc(m.by)} · 양측 완료 확인</div></td><td>${fmtDate(m.when)}</td><td>${m.hours || 0}h</td><td>${m.cert ? `<span class="status 승인">발급 ${esc(m.cert.no)}</span>` : '<span class="status 검토">대기</span>'}</td><td><div class="row">${m.cert ? `<button class="btn alt sm" data-view="${m.id}">보기</button>${m.credit ? '<span class="note">학점 연계 신청됨</span>' : `<button class="btn alt sm" data-credit="${m.id}">사회봉사 학점 연계</button>`}` : `<button class="btn y sm" data-issue="${m.id}">발급</button>`}</div></td></tr>`).join('');
+  const done = matches.filter(m => m.status === 'done'), ok = done.filter(approved), hrs = ok.reduce((a, m) => a + (m.hours || 0), 0);
+  const ended = matches.filter(m => m.status === 'ended').length;
+  $('ck').innerHTML = [[hrs, '승인된 봉사시간'], [ok.length, '승인 완료'], [done.length - ok.length, '승인 대기'], [ended, '도움받은 학생 확인 대기'], [new Set(ok.map(m => m.helper)).size, '참여한 도운 학생']].map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('');
+  $('cT').innerHTML = `<tr><th>도운 학생</th><th>활동</th><th>기록</th><th>시간</th><th>상태</th><th></th></tr>` + done.sort((a, b) => approved(a) - approved(b) || b.when - a.when).map(m => {
+    const far = m.start?.d != null && m.start.d > 300;
+    return `<tr><td><b>${esc(hName(m.helper))}</b><div class="note">${esc(helpers.find(h => h.id === m.helper)?.dept || '')}</div></td><td>${esc(m.cat)} · ${esc(m.title)}${m.sample ? ' <span class="status">예시</span>' : ''}<div class="note">도움받은 학생 ${esc(m.by)}${m.confirmedBy ? ' · 확인함' : ''}</div></td><td>${m.start ? `${new Date(m.start.t).toTimeString().slice(0, 5)}~${m.end ? new Date(m.end.t).toTimeString().slice(0, 5) : ''}` : fmtDate(m.when)}<div class="note ${far ? 'warn' : ''}">${m.start?.d != null ? `시작 위치: 약속 장소에서 ${m.start.d}m${far ? ' (확인 필요)' : ''}` : '위치 기록 없음'}</div></td><td>${m.hours || 0}h</td><td>${approved(m) ? `<span class="status 승인">승인 ${esc(m.cert?.no || '')}</span>` : '<span class="status 검토">승인 대기</span>'}</td><td><div class="row">${approved(m) ? `<button class="btn alt sm" data-view="${m.id}">확인서</button>` : `<button class="btn y sm" data-issue="${m.id}">승인하고 확인서 발급</button><button class="btn alt sm" data-reject="${m.id}">반려</button>`}</div></td></tr>`;
+  }).join('');
+  /* 배리어프리 행사 실적: 주최별 */
+  const isBF = e => (e.prep || []).length >= 2 && !(ACCESS.some(a => a.place === e.place && a.cat === '엘리베이터 없음') && /([2-9]|1\d)\s*층/.test(e.floor || ''));
+  const by = {}; for (const e of meetups) { const o = by[e.host] ||= { n: 0, bf: 0, req: 0, done: 0 }; o.n++; if (isBF(e)) o.bf++; const r = matches.filter(m => m.eventId === e.id); o.req += r.length; o.done += r.filter(m => m.status === 'done').length }
+  $('bfT').innerHTML = `<tr><th>주최</th><th>등록 행사</th><th>배리어프리 행사</th><th>동행 요청</th><th>동행 완료</th><th>인증</th></tr>` + (Object.entries(by).sort((a, b) => b[1].bf - a[1].bf).map(([h, o]) => `<tr><td><b>${esc(h)}</b></td><td>${o.n}</td><td>${o.bf}</td><td>${o.req}</td><td>${o.done}</td><td>${o.bf >= 2 ? '<span class="status 승인">배리어프리 인증 주최</span>' : `<span class="note">배리어프리 행사 ${2 - o.bf}번 더</span>`}</td></tr>`).join('') || '<tr><td colspan="6" class="note">등록된 행사가 없어요</td></tr>');
 }
 $('cT').onclick = e => {
-  const b = e.target.closest('button'); if (!b) return; const m = matches.find(x => x.id === (b.dataset.issue || b.dataset.view || b.dataset.credit));
-  if (b.dataset.issue) { m.cert = { no: nextCertNo(matches), t: Date.now() }; DB.save('matches', matches); renderAll(); toast('활동확인서를 발급했어요. 도우미 프로필에 바로 보여요') }
+  const b = e.target.closest('button'); if (!b) return; const m = matches.find(x => x.id === (b.dataset.issue || b.dataset.view || b.dataset.reject));
+  if (b.dataset.issue) {
+    m.approved = Date.now(); m.cert = { no: nextCertNo(matches), t: Date.now() };
+    const h = helpers.find(x => x.id === m.helper); if (h) { h.hours = Math.round((h.hours + (m.hours || 0)) * 10) / 10; h.done++; DB.save('helpers', helpers) }
+    DB.save('matches', matches); renderAll(); toast('승인했어요. 봉사시간이 쌓이고 확인서가 도운 학생에게 보여요');
+  }
+  if (b.dataset.reject) { if (!confirm('이 활동을 반려할까요? 도운 학생에게 다시 확인을 요청해요.')) return; m.status = 'ended'; m.log = [...(m.log || []), { t: Date.now(), s: 'rejected', by: '센터' }]; DB.save('matches', matches); renderAll(); toast('반려했어요') }
   if (b.dataset.view) { $('certBox').innerHTML = certHTML(m, helpers.find(h => h.id === m.helper)); $('certDlg').showModal() }
-  if (b.dataset.credit) { m.credit = Date.now(); DB.save('matches', matches); renderAll(); toast('학사팀 사회봉사 학점 연계 목록에 넣었어요') }
+};
+/* 드림패스 마일리지·봉사시간 등록용 파일. 학교 시스템 양식에 맞춰 열을 바꿔 쓰면 된다 */
+$('csvDream').onclick = () => {
+  const rows = [['확인서번호', '학생 이름', '학과', '활동 구분', '활동 내용', '활동일', '시작', '종료', '인정 시간', '도움받은 학생 확인', '센터 승인일']];
+  for (const m of matches.filter(m => m.status === 'done' && approved(m))) { const h = helpers.find(x => x.id === m.helper); rows.push([m.cert?.no || '', h?.name || '', h?.dept || '', '장애학생 지원(베프캠퍼스)', `${m.cat} · ${m.title}`, fmtDate(m.when), m.start ? new Date(m.start.t).toTimeString().slice(0, 5) : '', m.end ? new Date(m.end.t).toTimeString().slice(0, 5) : '', m.hours || 0, m.confirmedBy ? '예' : '', fmtDate(m.approved || m.cert?.t || Date.now())]) }
+  if (rows.length < 2) return toast('승인된 활동이 아직 없어요');
+  const csv = '\ufeff' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = `베프캠퍼스_드림패스_봉사_${fmtDate(Date.now()).replace(/\./g, '')}.csv`; a.click();
+  toast(`승인된 활동 ${rows.length - 1}건을 파일로 내려받았어요`);
 };
 
 /* ---------- AI 월간 리포트 ---------- */

@@ -3,8 +3,8 @@ const H = 3600e3, D = 24 * H, now = Date.now();
 const at = (dayOff, hm) => { const d = new Date(now + dayOff * D); const [h, m] = hm.split(':'); d.setHours(+h, +m, 0, 0); return d.getTime() };
 
 /* 기본은 빈 상태로 시작한다. 아래 SAMPLE은 로그인 화면의 "둘러보기"를 눌렀을 때만 들어가고 화면에 '예시'로 표시된다 */
-export const SEED_VERSION = 4;
-export const SEED = { helpers: [], matches: [], supports: [], reports: [], sos: [], closures: [], posts: [], timetable: [] };
+export const SEED_VERSION = 6;
+export const SEED = { helpers: [], matches: [], supports: [], reports: [], sos: [], closures: [], posts: [], timetable: [], meetups: [] };
 export const SAMPLE = {
   helpers: [
     { id: 'h1', name: '김하늘', dept: '사회복지학과 3학년', skills: ['휠체어 이동 보조', '필기 도우미'], manner: 4.9, hours: 42, done: 18, rate: .95, verified: true, near: 'newEng' },
@@ -34,6 +34,13 @@ export const SAMPLE = {
     { id: 'p2', kind: '동행 모집', title: '점자 동화책 만들기 봉사 같이 가요', body: '학생회관 3층, 봉사시간 3시간 인정. 매칭 탭에서 신청할 수 있어요.', t: now - 30 * 6e4, tags: ['봉사시간', '비교과'] },
     { id: 'p3', kind: '대외활동', title: '배리어프리 해커톤 참가자 모집', body: '장애·비장애 학생 혼성 팀을 환영해요. 접근성 정보는 주최 측 확인 후 표시돼요.', t: now - D, tags: ['공모전', '시연용 예시'] },
     { id: 'p4', kind: '인식 개선', title: '장애 인식 개선 교육: 함께 걷는 캠퍼스', body: '동행 도우미로 활동하려면 1시간 온라인 교육을 먼저 들어요. 수료 시 매칭 신뢰 배지가 붙어요.', t: now - 2 * D, tags: ['도우미 교육'] },
+  ],
+  /* 함께하기 예시 모임 (가상). 동아리·학생회 실명은 쓰지 않는다 */
+  /* 학교 행사 예시 (가상). 실제 축제·공연 일정은 주최자나 센터가 직접 등록한다 */
+  meetups: [
+    { id: 'u1', kind: '공연', title: '학생회관 소극장 정기 공연 (예시)', place: 'student', floor: '2층', host: '예시 공연 동아리', when: at(3, '18:30'), prep: ['앞자리 배정', '자막 화면'], note: '연극 정기 공연이에요.', members: [], t: now - 3 * H },
+    { id: 'u2', kind: '축제', title: '대운동장 가을 축제 무대 (예시)', place: 'field', floor: '야외', host: '예시 축제 기획단', when: at(5, '17:00'), prep: ['휠체어석', '수어통역', '앞자리 배정'], note: '무대 앞에 휠체어석을 따로 마련해요.', members: [], t: now - 6 * H },
+    { id: 'u3', kind: '특강', title: '혜화관 진로 특강 (예시)', place: 'hyehwa', floor: '1층', host: '예시 학과 학생회', when: at(2, '15:00'), prep: ['자료 미리 제공', '문자통역(속기)'], note: '특강 슬라이드를 하루 전에 보내 드려요.', members: [], t: now - D },
   ],
   timetable: [
     { d: '', t: '09:00', e: '10:15', c: '사회복지개론', p: 'manhae', room: '만해관 304호' },

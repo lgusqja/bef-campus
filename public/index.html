@@ -27,20 +27,20 @@
   <button class="pill" id="bigBtn" aria-pressed="false">큰 글씨</button>
   <button class="pill hide-m" id="voiceBtn" aria-pressed="true">음성</button>
   <a class="pill hide-m" href="/admin.html" style="text-decoration:none;display:inline-flex;align-items:center">센터 관리자</a>
-  <button class="pill" id="meBtn" aria-label="내 계정"><span class="who"><span class="av" id="meAv">?</span><span class="hide-m" id="meName">로그인</span></span></button>
+  <button class="pill" id="meBtn" aria-label="내 활동"><span class="who"><span class="av" id="meAv">?</span><span class="hide-m" id="meName">로그인</span></span></button>
 </div></header>
 
 <nav class="tabs"><div class="hin" role="tablist" aria-label="메뉴">
-  <button role="tab" data-v="home" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>홈</button>
-  <button role="tab" data-v="assist" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>음성 비서<kbd>1</kbd></button>
-  <button role="tab" data-v="eye" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>카메라 눈<kbd>2</kbd></button>
-  <button role="tab" data-v="report" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/></svg>배리어 제보<kbd>3</kbd></button>
-  <button role="tab" data-v="match" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3 3-5 6-5s6 2 6 5M12 20c0-3 3-5 6-5 1.5 0 3 .5 4 1.5"/></svg>동행<kbd>4</kbd></button>
-  <button role="tab" data-v="support" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M14 3v5h5"/></svg>지원 신청<kbd>5</kbd></button>
+  <button role="tab" data-g="home" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>홈</button>
+  <button role="tab" data-g="together" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3 3-5 6-5s6 2 6 5M12 20c0-3 3-5 6-5 1.5 0 3 .5 4 1.5"/></svg>함께</button>
+  <button role="tab" data-g="help" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-4.5-9.5-9A5 5 0 0 1 12 6.5 5 5 0 0 1 21.5 12C19 16.5 12 21 12 21z"/></svg>도움</button>
+  <button role="tab" data-g="way" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></svg>길 찾기</button>
+  <button role="tab" data-g="me" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>내 활동</button>
 </div></nav>
 
 <div class="shell2">
 <main id="main" tabindex="-1">
+<div class="seg subnav" role="tablist" id="subnav" hidden></div>
 <section class="view on" id="v-home" aria-labelledby="h-home">
   <div class="hero2">
     <p class="hi" id="homeHi">안녕하세요</p>
@@ -50,6 +50,23 @@
   <div class="hstat" id="homeStatus" aria-live="polite"></div>
   <h2 class="sec">메뉴</h2>
   <div class="menu" id="homeMenu"></div>
+</section>
+
+<section class="view" id="v-together" aria-labelledby="h-together">
+  <h1 id="h-together">학교 행사 함께 가기</h1>
+  <p class="lead">축제, 공연, 특강 같은 학교 행사에 장애학생도 편하게 갈 수 있게 해요. 행사마다 접근성 카드가 붙고, "가고 싶어요"를 누르면 동행해 줄 학생과 이어져요. 동행한 학생은 봉사시간과 마일리지 실적을 받아요.</p>
+  <div class="row" id="tgFilter" style="margin-bottom:12px"></div>
+  <div class="list" id="tgList" style="margin-top:0"></div>
+  <h2 style="margin-top:22px">행사 등록 <span class="note">주최 측(학생회, 공연 단체, 학과, 센터)이 올려요</span></h2>
+  <form class="f card" id="tgForm">
+    <div class="grid2"><label>종류<select id="tgKind"></select></label><label>주최<input type="text" id="tgHost" required placeholder="예: 총학생회 축제기획단"></label></div>
+    <label>행사 이름<input type="text" id="tgTitle" required placeholder="예: 가을 축제 메인 무대"></label>
+    <div class="grid3"><label>건물<select id="tgPlace"></select></label><label>층·장소<input type="text" id="tgFloor" placeholder="예: 2층 소극장, 야외"></label><label>날짜와 시간<input type="datetime-local" id="tgWhen" required></label></div>
+    <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:6px">준비한 접근성 지원 <span class="note">2개 이상이면 "배리어프리 행사" 배지가 붙어요</span></legend><div class="checks" id="tgPrep"></div></fieldset>
+    <label>소개<textarea id="tgNote" placeholder="행사 내용, 처음 오는 사람에게 알려 줄 점"></textarea></label>
+    <div class="card" id="tgPreview" style="box-shadow:none" aria-live="polite"></div>
+    <button class="btn">행사 등록</button>
+  </form>
 </section>
 
 <section class="view" id="v-assist" aria-labelledby="h-assist">
@@ -95,12 +112,12 @@
 </section>
 
 <section class="view" id="v-match" aria-labelledby="h-match">
-  <h1 id="h-match">같이 갈 사람 찾기</h1>
+  <h1 id="h-match">도움 주고받기</h1>
   <p class="lead" id="matchLead"></p>
   <div class="seg" role="tablist" aria-label="동행 화면">
-    <button role="tab" data-mx="find" aria-selected="true">동행 찾기</button>
-    <button role="tab" data-mx="mine" aria-selected="false">내 매칭</button>
-    <button role="tab" data-mx="new" aria-selected="false" id="mxNew">동행 요청 쓰기</button>
+    <button role="tab" data-mx="find" aria-selected="true">도움 요청 목록</button>
+    <button role="tab" data-mx="mine" aria-selected="false">진행 중</button>
+    <button role="tab" data-mx="new" aria-selected="false" id="mxNew">도움 요청 쓰기</button>
   </div>
   <div id="mx-find"><div class="row" id="mFilter" style="margin-bottom:12px"></div><div class="list" id="mList"></div></div>
   <div id="mx-mine" hidden><div class="list" id="mMine"></div></div>
@@ -127,7 +144,7 @@
 </section>
 
 <section class="view" id="v-profile" aria-labelledby="h-profile">
-  <h1 id="h-profile" class="sr">내 정보</h1>
+  <h1 id="h-profile" class="sr">내 활동</h1>
   <div id="pfBox"></div>
 </section>
 </main>
