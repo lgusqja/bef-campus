@@ -88,7 +88,7 @@ function makeSteps(r, endLL, dest, clock) {
   merged.forEach((s, i) => {
     const m = Math.max(1, Math.round(s.d / 5) * 5); const turn = i === 0 ? '출발해서' : dirf(s.br0 - merged[i - 1].br);
     let t = `${turn} ${m}m 이동`; if (s.k === 'steps') t = `${turn} 계단 구간 ${m}m. 난간을 잡고 천천히 가세요`; else if (s.k === 'road') t = `${turn} 차도 구간 ${m}m. 차량에 주의하세요`;
-    if (s.link) { const l = s.link, [fa, ff, ta, tf] = s.dir > 0 ? [l.a, l.af, l.b, l.bf] : [l.b, l.bf, l.a, l.af]; t = `실내 지름길: ${PL[fa].name} ${ff.join('·')}층으로 올라가 ${l.via === 'stairs' ? '계단 연결 통로' : '연결 통로'}로 ${PL[ta].name} ${tf.join('·')}층으로 건너가요. 실내 거리는 추정이에요` }
+    if (s.link) { const l = s.link, [fa, ff, ta, tf] = s.dir > 0 ? [l.a, l.af, l.b, l.bf] : [l.b, l.bf, l.a, l.af]; t = `실내 지름길: ${PL[fa].name} ${ff.join('·')}층으로 올라가 ${l.via === 'stairs' ? '계단 연결 통로' : '연결 통로'}로 ${PL[ta].name} ${tf.join('·')}층으로 건너가요. ${l.note}. 실내 거리는 추정이에요` }
     out.push({ t, k: s.link ? 'link' : s.k, d: s.d, at: s.from })
   });
   const last = Math.round(dist(OSM.pts[r.path[r.path.length - 1]], endLL));
