@@ -84,7 +84,7 @@ footer{font-size:13px;color:var(--mute);line-height:1.7}
   .logo small{display:none}
   #meName{display:none}#meBtn{padding:8px}
   nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-  nav.tabs .hin{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+  nav.tabs .hin{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
   nav.tabs button{flex-direction:column;gap:4px;font-size:12px;font-weight:600;padding:8px 2px 8px;min-height:58px;justify-content:center}
   nav.tabs button[aria-selected=true]{color:var(--brand-text)}
   .shell2{padding:20px 16px 150px;display:grid;gap:20px}
@@ -1055,3 +1055,6 @@ ul.fx{margin:0;padding-left:20px;display:grid;gap:8px;line-height:1.6}
 .ghead span{font-weight:600;margin-left:4px;opacity:.8}
 @media(max-width:720px){.prow .lead{display:none}}
 .prow:has(>.lead){padding-top:12px;padding-bottom:12px;min-height:0}
+/* 제보 버튼: 로그인·로그아웃 버튼 위(넓은 화면), 휴대폰에서는 머리줄의 아이콘 버튼 */
+#repBtn{justify-content:center;gap:8px}
+@media(max-width:860px){#repBtn{width:44px;padding:0}#repBtn span{display:none}}

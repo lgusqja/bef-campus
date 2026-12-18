@@ -64,6 +64,8 @@ function tab(v, filters) {
   if (v === 'profile') renderProfile();
   if (v === 'home') renderHome();
   document.querySelectorAll('nav.tabs [role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.g === g));
+  $('repBtn').setAttribute('aria-pressed', v === 'report');
+  $('repBtn').setAttribute('aria-pressed', v === 'report');
   document.querySelectorAll('section.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   const subs = GROUPS[g]; $('subnav').hidden = subs.length < 2; document.body.classList.toggle('has-sub', subs.length > 1);
   $('subnav').innerHTML = subs.map(([id, t]) => `<button role="tab" data-sv="${id}" aria-selected="${id === v}">${t}</button>`).join('');
@@ -75,7 +77,9 @@ function tab(v, filters) {
   if (v === 'volunteer') return volunteers.show(filters);
   if (v === 'jobs') return jobs.show(filters);
 }
+$('repBtn').onclick = () => tab('report');
 document.querySelector('nav.tabs').onclick = e => { const b = e.target.closest('[role=tab]'); if (b) tab(b.dataset.g) };
+$('repBtn').onclick = () => tab('report');
 $('subnav').onclick = e => { const b = e.target.closest('[data-sv]'); if (b) tab(b.dataset.sv) };
 function segs(attr, prefix) {
   document.querySelectorAll(`[data-${attr}]`).forEach(b => b.onclick = () => showSeg(attr, prefix, b.dataset[attr]));
