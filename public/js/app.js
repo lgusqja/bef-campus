@@ -460,7 +460,7 @@ function micStart() {
   };
   const arm = ms => { clearTimeout(quietT); quietT = setTimeout(finish, ms) };
   const maxT = setTimeout(finish, 20000);
-  r.onresult = e => { let f = '', p = ''; for (const x of e.results) (x.isFinal ? f += x[0].transcript : p += x[0].transcript); heardTxt = (f + p).trim(); $('heard').textContent = heardTxt; if (f && !p) finish(); else arm(1600) };
+  r.onresult = e => { let f = '', p = ''; for (const x of e.results) (x.isFinal ? f += x[0].transcript : p += x[0].transcript); heardTxt = (f + p).trim(); $('heard').textContent = heardTxt; arm(f && !p ? 900 : 1600) };   /* 사파리는 말하는 도중에도 확정 표시를 보내는 경우가 있어, 확정돼도 잠깐 더 기다린다 */
   r.onend = finish;
   r.onerror = e => { if (e.error !== 'no-speech' && e.error !== 'aborted') { heard('마이크를 쓸 수 없어요 (' + e.error + ')'); if (vOn()) say(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? '마이크 권한이 꺼져 있어요. 브라우저에서 마이크를 허용해 주세요.' : '마이크를 쓸 수 없어요.') } finish() };
   micStop = finish;
