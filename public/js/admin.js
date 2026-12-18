@@ -84,7 +84,9 @@ function renderBld() {
   const q = $('bq').value.trim();
   $('bldL').innerHTML = all.filter(b => (bfil === 'all' || bad(b.id)) && (!q || b.n.includes(q) || String(b.no) === q)).map(b => {
     const cs = live.filter(c => c.place === b.id), r = openR(b.id);
-    const sum = [...cs.map(c => `<span class="warn">${esc(c.label.replace(PLACE_NAME[b.id] + ' ', ''))}</span>${c.until ? ` ~${new Date(c.until).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}`), r ? `학생 제보 ${r}건` : ''].filter(Boolean).join(' · ') || '정상';
+    /* 확인된 상시 장벽(access.js, 출처 있는 정보)도 함께: 엘리베이터 없음, 급경사, 계단 구간 등 */
+    const fixed = [...new Set(ACCESS.filter(x => x.place === b.id).map(x => x.cat))];
+    const sum = [...cs.map(c => `<span class="warn">${esc(c.label.replace(PLACE_NAME[b.id] + ' ', ''))}</span>${c.until ? ` ~${new Date(c.until).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}`), r ? `학생 제보 ${r}건` : '', ...fixed.map(esc)].filter(Boolean).join(' · ') || '정상';
     return `<div class="prow brow${cs.length ? ' bad' : ''}"><span class="no">${b.no < 38 ? b.no : ''}</span><span class="pm"><b>${esc(b.n)}</b><span class="ps">${sum}</span></span><span class="tgs" role="group" aria-label="${esc(b.n)} 상태">${TG.map(([k, t]) => k === 'elevator' && noElev(b.id) ? `<span class="tgx">엘리베이터 없음</span>` : `<button class="tg" data-tg="${b.id}:${k}" aria-pressed="${!!on(b.id, k).length}">${t}</button>`).join('')}</span></div>`;
   }).join('') || '<div class="empty">해당하는 건물이 없어요</div>';
 }
