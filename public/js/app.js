@@ -84,27 +84,12 @@ function openLogin() {
   $('login').showModal();
 }
 const authPost = async body => { const r = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const d = await r.json().catch(() => ({})); return { ok: r.ok, ...d } };
-let lgToken = '';
-const lgNote = (t, bad) => { $('lgCodeNote').textContent = t; $('lgCodeNote').className = 'note' + (bad ? ' warn' : '') };
-$('lgSend').onclick = async () => {
-  const email = $('lgEmail').value.trim(); if (!email) return lgNote('이메일을 먼저 적어 주세요', true);
-  $('lgSend').disabled = true; lgNote('인증 코드를 보내는 중…');
-  try {
-    const r = await authPost({ action: 'send', email }); if (r.token) lgToken = r.token;
-    if (!r.ok) lgNote(r.error || '인증 코드를 보내지 못했어요', true);
-    else if (r.sent) lgNote('메일로 인증 코드를 보냈어요. 10분 안에 입력해 주세요');
-    else { lgNote(`메일 발송이 아직 연결되지 않아 코드를 여기에 보여 드려요: ${r.code}`); }
-    if (r.ok) $('lgCode').focus();
-  } catch (e) { lgNote('서버에 연결하지 못했어요. 잠시 뒤에 다시 시도해 주세요', true) }
-  $('lgSend').disabled = false;
-};
-$('loginForm').onsubmit = async e => {
+/* 이메일 인증 없이 이름과 이메일만으로 시작한다(인증 코드 API는 api/auth.js에 남아 있다) */
+$('loginForm').onsubmit = e => {
   e.preventDefault(); const email = $('lgEmail').value.trim();
-  let r; try { r = await authPost({ action: 'verify', email, code: $('lgCode').value.trim(), token: lgToken }) } catch (err) { return lgNote('서버에 연결하지 못했어요', true) }
-  if (!r.ok) return lgNote(r.error || '인증 코드를 확인해 주세요', true);
   const role = document.querySelector('[name=role]:checked').value, picks = [...$('lgNeeds').querySelectorAll('input:checked')].map(i => i.value);
-  user = { id: uid('u'), name: $('lgName').value.trim(), email, role, type: $('lgType').value, needs: role === 'student' ? picks : [], skills: role === 'helper' ? picks : [], verified: true, joined: Date.now() };
-  if (role === 'helper') { const h = { id: uid('h'), name: user.name, dept: '동국대학교', skills: picks, manner: 5, hours: 0, done: 0, rate: 1, verified: true, near: 'newEng' }; helpers.push(h); DB.save('helpers', helpers); user.hid = h.id }
+  user = { id: uid('u'), name: $('lgName').value.trim(), email, role, type: $('lgType').value, needs: role === 'student' ? picks : [], skills: role === 'helper' ? picks : [], verified: false, joined: Date.now() };
+  if (role === 'helper') { const h = { id: uid('h'), name: user.name, dept: '동국대학교', skills: picks, manner: 5, hours: 0, done: 0, rate: 1, verified: false, near: 'newEng' }; helpers.push(h); DB.save('helpers', helpers); user.hid = h.id }
   finishLogin();
 };
 function finishLogin() { setUser(user); voice.set(user.type !== 'deaf'); syncVoice(); $('login').close(); syncHeader(); renderAll(); syncV(); say(`${user.name}님, 베프캠퍼스에 오신 걸 환영해요.` + (user.type === 'blind' ? ' 화면 어디든 누르고 말하세요. 뭐 할 수 있어, 라고 물으면 할 수 있는 일을 알려 드려요.' : '')) }
@@ -840,7 +825,7 @@ const CATS_M = ['행사 동행', '수업 이동', '도서관 이용', '대필·�
 const recommend = m => recommendAll(helpers, m);
 const recommendFor = h => h ? matches.filter(m => m.status === 'open').map(m => ({ m, ...score(h, m) })).sort((a, b) => b.score - a.score) : [];
 function flowHTML(s) { const i = FLOW.findIndex(f => f[0] === s); return `<div class="flow" aria-label="진행 단계: ${FLOW[i]?.[1]}">${FLOW.map((f, j) => `<div class="${j < i ? 'on' : j === i ? 'cur' : ''}">${f[1]}</div>`).join('')}</div>` }
-function trust(h) { return h ? `<span class="badge">✓ 이메일 인증</span> <span class="badge" style="border-color:var(--ink);color:var(--ink)">매너 ${h.manner.toFixed(1)}</span> <span class="badge" style="border-color:var(--ink);color:var(--ink)">봉사 ${h.hours}시간</span>` : '' }
+function trust(h) { return h ? `${h.verified ? '<span class="badge">✓ 이메일 인증</span> ' : ''}<span class="badge" style="border-color:var(--ink);color:var(--ink)">매너 ${h.manner.toFixed(1)}</span> <span class="badge" style="border-color:var(--ink);color:var(--ink)">봉사 ${h.hours}시간</span>` : '' }
 let mFilt = '전체';
 function matchCard(m, opts = {}) {
   const h = helpers.find(x => x.id === m.helper), mine = m.by === user?.name || (m.helper && m.helper === user?.hid);
@@ -1004,7 +989,7 @@ $('sosBtn').onclick = () => {
   sosLL = GPS || startLL(); const near = PLACES.filter(p => p.ll).sort((a, b) => dist(a.ll, sosLL || a.ll) - dist(b.ll, sosLL || b.ll))[0];
   sosWhere = GPS ? `GPS ${GPS.map(v => v.toFixed(5)).join(', ')} (${near?.name || ''} 근처)` : `${PL[$('startSel').value]?.name || '신공학관'} 부근 (지도 출발점 기준)`;
   $('sosWhere').textContent = sosWhere;
-  const nearH = helpers.filter(h => h.verified).map(h => ({ h, d: PL[h.near]?.ll && sosLL ? Math.round(dist(PL[h.near].ll, sosLL)) : 999 })).sort((a, b) => a.d - b.d).slice(0, 2);
+  const nearH = helpers.map(h => ({ h, d: PL[h.near]?.ll && sosLL ? Math.round(dist(PL[h.near].ll, sosLL)) : 999 })).sort((a, b) => a.d - b.d).slice(0, 2);
   $('sosTo').innerHTML = [['보호자', user?.guardian || '등록된 연락처'], ['장애학생지원센터', '관리자 화면 실시간 알림'], ...nearH.map(x => [`근처 도우미 ${x.h.name}`, `약 ${x.d}m`])].map(([a, b]) => `<div><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join('');
   $('sosDlg').showModal(); say('긴급 호출. 5초 뒤 위치를 보내요. 취소하려면 취소를 누르세요.');
   if (navigator.geolocation) navigator.geolocation.getCurrentPosition(p => { const ll = [p.coords.latitude, p.coords.longitude]; if (dist(ll, [37.558, 126.999]) < 1500) { sosLL = ll; $('sosWhere').textContent = sosWhere = `GPS ${ll.map(v => v.toFixed(5)).join(', ')}` } }, () => { }, { enableHighAccuracy: true, timeout: 4000 });
