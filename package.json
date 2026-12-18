@@ -8,7 +8,7 @@
     "demo": "node scripts/seed-demo.mjs --many",
     "demo:clear": "node scripts/seed-demo.mjs --many --clear",
     "start": "node --env-file-if-exists=.env server.mjs",
-    "test": "node tests/smoke.mjs && node tests/timetable.mjs && node tests/volunteers.mjs && node tests/jobs.mjs"
+    "test": "node tests/smoke.mjs && node tests/timetable.mjs && node tests/volunteers.mjs && node tests/jobs.mjs && node tests/voice.mjs"
   },
   "engines": { "node": ">=20.6" }
 }

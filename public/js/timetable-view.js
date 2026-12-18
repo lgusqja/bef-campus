@@ -47,7 +47,7 @@ function grid(rows) {
   return markup + '</div></div>';
 }
 
-async function detectText(text) {
+export async function detectText(text) {
   let result;
   try {
     result = parseJSON(await AI.ask(textPrompt, text));
