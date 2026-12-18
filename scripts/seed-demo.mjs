@@ -63,8 +63,17 @@ const SETS = { helpers, meetups, matches, supports };
 if(MANY && !CLEAR) {
   SETS.reports=expand({...SETS,now,at,draft});
   for (const m of matches) if(m.cert) m.cert.no='DEMO-'+m.id;
+  /* 관리자 '건물 상태'·지도 배지 시연용 예시 통제. 로컬 전용(--many)이고 모두 sample·'예시'.
+     ll(지점)을 넣지 않아 학생 앱 길 안내 경로 계산(buildBlocks)에는 들어가지 않는다 */
+  SETS.closures = [
+    ['ex-c1', 'elevator', 'main', '본관 엘리베이터 운행 중지 (정기 점검)', 2],
+    ['ex-c2', 'construction', 'lib', '중앙도서관 공사·시설 점검 (출입구 경사로 보수)', 5],
+    ['ex-c3', 'elevator', 'newEng', '신공학관 엘리베이터 운행 중지 (1호기 고장)', 1],
+    ['ex-c4', 'barrier', 'wonheung', '원흥관 통로 폐쇄 (후문 출입구)', 3],
+    ['ex-c5', 'construction', 'hyehwa', '혜화관 공사·시설 점검 (화장실 보수)', null],
+  ].map(([id, kind, place, label, days]) => S({ id, kind, place, label, until: days ? now + days * D : null, t: now - 3 * H }));
 }
-for (const k of [...Object.keys(SETS), ...(CLEAR?['reports']:[])]) {
+for (const k of [...Object.keys(SETS), ...(CLEAR?['reports','closures']:[])]) {
   const cur = await (await fetch(BASE + '/api/db', {redirect:'error'})).json();
   if(!cur.persistent) throw Error('공유 저장소를 확인해 주세요.');
   const old = cur.d[k] || [], keep = old.filter(x => !x.sample);

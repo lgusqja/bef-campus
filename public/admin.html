@@ -44,17 +44,12 @@
     <details class="fold"><summary>확인된 상시 장벽 <span class="note"><a href="https://www.donggukmedia.com/news/articleView.html?idxno=83730" target="_blank" rel="noopener">동대신문 르포(2025.04)</a></span></summary><div class="wrapt"><table class="t"><tbody id="known"></tbody></table></div></details>
   </section>
   <section class="view" id="v-bld"><h1>건물 상태</h1>
-    <div class="ctl"><div class="row" id="bf"></div><input type="search" id="bq" aria-label="건물 검색" placeholder="건물 검색"></div>
-    <div class="plist" id="bldL"></div>
-    <h2>통제 중</h2><div class="list" id="clList"></div>
-    <details class="fold"><summary>안내 문구·기한 넣어 등록</summary>
-      <form class="f" id="clForm">
-        <div class="grid2"><label>종류<select id="clKind"><option value="elevator">엘리베이터 운행 중지</option><option value="construction">공사 구간</option><option value="barrier">출입구·통로 폐쇄</option></select></label><label>건물<select id="clPlace"></select></label></div>
-        <div class="grid2"><label>안내 문구<input type="text" id="clNote" placeholder="예: 정기 점검"></label><label>끝나는 시각 <span class="note">선택</span><input type="datetime-local" id="clUntil"></label></div>
-        <p class="note" id="clPin" style="margin:0">대시보드 지도에서 지점 선택 가능</p>
-        <button class="btn y">통제 등록</button>
-      </form>
-    </details>
+    <div id="bld-list">
+      <div class="kpis bk" id="bk"></div>
+      <div class="ctl"><div class="row" id="bf"></div><input type="search" id="bq" aria-label="건물 검색" placeholder="건물 이름이나 번호"></div>
+      <div class="plist" id="bldL"></div>
+    </div>
+    <div id="bld-det" hidden></div>
   </section>
   <section class="view" id="v-match"><h1>매칭 관리</h1>
     <div id="match-list"><div class="kpis" id="mk"></div><div class="ctl"><div class="row" id="mf"></div><input type="search" id="mq" aria-label="매칭 검색" placeholder="학생, 도우미, 활동 검색"></div><div class="plist" id="mT"></div></div>

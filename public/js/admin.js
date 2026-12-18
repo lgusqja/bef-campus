@@ -1,5 +1,5 @@
 /* 베프캠퍼스 관리자 웹 (장애학생지원센터) */
-import { $, esc, uid, ago, fmtDate, DAYS, onBus, DB, say, toast, AI, pipe, run, PLACE_NAME, placeOptions, OFFICIAL } from './core.js';
+import { $, esc, uid, ago, fmtDate, DAYS, onBus, DB, say, toast, AI, pipe, run, PLACE_NAME, OFFICIAL } from './core.js';
 import { PL, loadCampus, createMap, buildBlocks } from './map.js';
 import { recommend, FLOW } from './matchcore.js';
 import { certHTML, nextCertNo } from './cert.js';
@@ -11,6 +11,7 @@ reload();
 const SEVT = ['', '불편', '우회 필요', '통행 불가'];
 const ST = Object.fromEntries(FLOW);
 const when = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}(${DAYS[d.getDay()]}) ${d.toTimeString().slice(0, 5)}` };
+const nm = s => String(s || '').replace(/\s+/g, '');
 const hName = id => helpers.find(h => h.id === id)?.name || '-';
 
 function tab(v) { document.querySelectorAll('nav.side [role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); document.querySelectorAll('section.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v)); history.replaceState(null, '', '#' + v); if (v === 'dash') requestAnimationFrame(() => map.fit()) }
@@ -61,60 +62,75 @@ function renderDash() {
   $('known').innerHTML = ACCESS.filter(x => x.place !== 'hakseul').map(x => `<tr><td class="nw">${esc(PLACE_NAME[x.place])}</td><td class="nw"><b>${esc(x.cat)}</b></td><td>${esc(x.text)}</td></tr>`).join('') + PAST_CLOSURES.map(c => `<tr><td class="nw">정문·중문</td><td class="nw"><b>지난 통제</b><div class="note">${esc(c.period)}</div></td><td>${esc(c.label)}. ${esc(c.text)} <span class="note">(${c.src.name} ${c.src.date} · 현재 상태 확인 필요)</span></td></tr>`).join('');
   $('repT').innerHTML = open.sort((a, b) => b.sev - a.sev || (b.likes || 0) - (a.likes || 0)).map(r => `<div class="prow"><span class="sev sev${r.sev}">${SEVT[r.sev]}</span><span class="pm"><span class="pt"><b>${esc(PLACE_NAME[r.place])}</b><span class="who2">${esc(r.cat)}</span></span><span class="ps">${esc(r.summary)}${r.advice ? ` · 대안: ${esc(r.advice)}` : ''}</span></span><span class="pr">공감 ${r.likes || 0}<br>${ago(r.t)}</span><button class="btn alt sm" data-fix="${r.id}">해결 처리</button></div>`).join('') || '<div class="empty">미해결 제보 없음</div>';
   map.reports = reports; map.sos = sos; map.heat = h; map.blocks = buildBlocks(reports, closures); map.draw();
-  const KIND = { elevator: '엘리베이터 운행 중지', construction: '공사 구간', barrier: '출입구·통로 폐쇄' }, now = Date.now();
-  const live = closures.filter(c => !c.off && !(c.until && c.until < now)), fromRep = map.blocks.filter(b => b.src === '제보');
-  $('clList').innerHTML = [...live.map(c => `<div class="prow"><span class="sev sev3">${KIND[c.kind]}</span><span class="pm"><b>${esc(c.label)}</b><span class="ps">학교 등록 · ${ago(c.t)} · ${c.until ? new Date(c.until).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '까지' : '해제할 때까지'}</span></span><button class="btn alt sm" data-cl-off="${c.id}">해제</button></div>`),
-    ...fromRep.map(b => `<div class="prow"><span class="sev sev2">${b.kind === 'elevator' ? '엘리베이터' : '공사·막힘'}</span><span class="pm"><b>${esc(b.label)}</b><span class="ps">학생 제보</span></span></div>`)].join('');
-  $('clList').classList.toggle('plist', !!$('clList').innerHTML); if (!$('clList').innerHTML) $('clList').innerHTML = '<div class="empty">통제 중인 곳 없음</div>';
 }
-$('clPlace').innerHTML = placeOptions('wonheung');
-map.onPoint = ll => { map.pin = ll; map.draw(); $('clPin').innerHTML = `<b>지도에서 고른 지점</b> (${ll.map(v => v.toFixed(5)).join(', ')}) <button type="button" class="btn alt sm" id="clPinX">지점 지우기</button>`; $('clPinX').onclick = () => { map.pin = null; map.draw(); $('clPin').textContent = '대시보드 지도에서 지점 선택 가능' } };
-/* ---------- 건물 상태: 모든 건물을 한 줄씩, 엘리베이터 고장·공사·출입구 폐쇄를 바로 켜고 끈다 ---------- */
+/* ---------- 건물 상태: 요약 숫자 + 모든 건물 목록(바로 켜고 끄기) + 건물 상세 ---------- */
 /* 켜면 closures에 통제를 하나 추가하고, 끄면 그 건물·종류의 통제에 off 시각을 남긴다(기존 필드 그대로) */
 const TG = [['elevator', '엘리베이터 고장', '엘리베이터 운행 중지'], ['construction', '공사·점검', '공사·시설 점검'], ['barrier', '출입구 폐쇄', '통로 폐쇄']];
 const liveCl = () => { const now = Date.now(); return closures.filter(c => !c.off && !(c.until && c.until < now)) };
 const noElev = p => ACCESS.some(a => a.place === p && a.cat === '엘리베이터 없음');
+const fmtT = t => new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const BIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M2 21h20M8 7h4M8 11h4M8 15h4"/></svg>';
 let bfil = 'all';
-function renderBld() {
-  const live = liveCl(), on = (p, k) => live.filter(c => c.place === p && c.kind === k), openR = p => reports.filter(r => r.open && r.place === p).length;
-  const bad = p => live.some(c => c.place === p) || openR(p);
-  const all = OFFICIAL.map(([no, id, n]) => ({ no, id, n })), nBad = all.filter(b => bad(b.id)).length;
-  $('nb-bld').hidden = !live.length; $('nb-bld').textContent = live.length; $('nb-bld').setAttribute('aria-label', `통제 중 ${live.length}곳`);
-  $('bf').innerHTML = [['all', '전체', all.length], ['bad', '문제 있음', nBad]].map(([k, t, n]) => `<button class="chip" data-bf="${k}" aria-pressed="${k === bfil}">${t} <span class="cn">${n}</span></button>`).join('');
-  const q = $('bq').value.trim();
-  $('bldL').innerHTML = all.filter(b => (bfil === 'all' || bad(b.id)) && (!q || b.n.includes(q) || String(b.no) === q)).map(b => {
-    const cs = live.filter(c => c.place === b.id), r = openR(b.id);
-    /* 확인된 상시 장벽(access.js, 출처 있는 정보)도 함께: 엘리베이터 없음, 급경사, 계단 구간 등 */
-    const fixed = [...new Set(ACCESS.filter(x => x.place === b.id).map(x => x.cat))];
-    const sum = [...cs.map(c => `<span class="warn">${esc(c.label.replace(PLACE_NAME[b.id] + ' ', ''))}</span>${c.until ? ` ~${new Date(c.until).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}`), r ? `학생 제보 ${r}건` : '', ...fixed.map(esc)].filter(Boolean).join(' · ') || '정상';
-    return `<div class="prow brow${cs.length ? ' bad' : ''}"><span class="no">${b.no < 38 ? b.no : ''}</span><span class="pm"><b>${esc(b.n)}</b><span class="ps">${sum}</span></span><span class="tgs" role="group" aria-label="${esc(b.n)} 상태">${TG.map(([k, t]) => k === 'elevator' && noElev(b.id) ? `<span class="tgx">엘리베이터 없음</span>` : `<button class="tg" data-tg="${b.id}:${k}" aria-pressed="${!!on(b.id, k).length}">${t}</button>`).join('')}</span></div>`;
-  }).join('') || '<div class="empty">해당하는 건물이 없어요</div>';
+/* 건물 하나의 지금 상태 */
+function bstate(p) {
+  const cs = liveCl().filter(c => c.place === p), rs = reports.filter(r => r.open && r.place === p), fixed = ACCESS.filter(x => x.place === p);
+  const has = k => cs.filter(c => c.kind === k);
+  const lvl = cs.some(c => c.kind !== 'construction') ? 'bad' : cs.length || rs.length ? 'warn' : fixed.length ? 'note' : 'ok';
+  return { cs, rs, fixed, has, lvl, elev: noElev(p) ? ['m', '엘리베이터 없음'] : has('elevator').length ? ['r', '엘리베이터 고장'] : ['ok', '엘리베이터 정상'] };
 }
-$('bf').onclick = e => { const b = e.target.closest('[data-bf]'); if (b) { bfil = b.dataset.bf; renderBld() } };
+const BF = [['all', '전체', () => true], ['live', '통제 중', s => s.cs.length], ['rep', '학생 제보', s => s.rs.length], ['fixed', '상시 장벽', s => s.fixed.length]];
+function renderBld() {
+  const all = OFFICIAL.map(([no, id, n]) => ({ no, id, n, s: bstate(id) })), live = liveCl();
+  $('nb-bld').hidden = !live.length; $('nb-bld').textContent = live.length; $('nb-bld').setAttribute('aria-label', `통제 중 ${live.length}건`);
+  const cntK = k => new Set(live.filter(c => c.kind === k).map(c => c.place)).size;
+  $('bk').innerHTML = [[new Set(live.map(c => c.place)).size, '통제 중인 건물', 'live'], [cntK('elevator'), '엘리베이터 고장', 'live'], [cntK('construction'), '공사·점검', 'live'], [cntK('barrier'), '출입구 폐쇄', 'live'], [all.filter(b => noElev(b.id)).length, '엘리베이터 없는 건물', 'fixed']]
+    .map(([n, t, f], i) => `<button data-bf="${f}" class="${i && i < 4 && n ? 'hot' : ''}"><b>${n}</b><span>${t}</span></button>`).join('');
+  $('bf').innerHTML = BF.map(([k, t, f]) => `<button class="chip" data-bf="${k}" aria-pressed="${k === bfil}">${t} <span class="cn">${all.filter(b => f(b.s)).length}</span></button>`).join('');
+  const q = nm($('bq').value), pass = BF.find(x => x[0] === bfil)[2];
+  $('bldL').innerHTML = all.filter(b => pass(b.s) && (!q || nm(b.n).includes(q) || String(b.no) === q)).sort((a, b) => ({ bad: 0, warn: 1, note: 2, ok: 3 }[a.s.lvl] - { bad: 0, warn: 1, note: 2, ok: 3 }[b.s.lvl]) || a.no - b.no).map(b => {
+    const { cs, rs, fixed, elev, lvl } = b.s;
+    const chips = [...cs.map(c => `<span class="sev ${c.kind === 'construction' ? 'sev2' : 'sev3'}">${esc(TG.find(t => t[0] === c.kind)[1])}${c.sample ? ' · 예시' : ''}</span>`), rs.length ? `<span class="sev sev2">제보 ${rs.length}</span>` : '', ...[...new Set(fixed.map(x => x.cat))].map(c => `<span class="sev sevm">${esc(c)}</span>`)].join('');
+    return `<div class="prow brow ${lvl}"><span class="bic">${BIC}</span><button class="bname" data-bopen="${b.id}"><span class="pt"><b>${esc(b.n)}</b><span class="who2">${b.no < 38 ? b.no + '번' : ''}</span></span><span class="bchips">${chips || '<span class="okt">이동 문제 없음</span>'}</span></button><span class="tgs" role="group" aria-label="${esc(b.n)} 상태 바꾸기">${TG.map(([k, t]) => k === 'elevator' && noElev(b.id) ? '' : `<button class="tg" data-tg="${b.id}:${k}" aria-pressed="${!!b.s.has(k).length}">${t}</button>`).join('')}</span></div>`;
+  }).join('') || '<div class="empty">해당하는 건물이 없어요</div>';
+  /* 상세 */
+  const p = openId.bld; if (p && !PLACE_NAME[p]) openId.bld = null; showDet('bld'); if (!openId.bld) return;
+  const s = bstate(p), mine = closures.filter(c => c.place === p).sort((a, b) => b.t - a.t);
+  const st = (k, on, off) => s.has(k).length ? `<span class="sev ${k === 'construction' ? 'sev2' : 'sev3'}">${on}</span> ${s.has(k).map(c => `<span class="note">${esc(c.label.replace(PLACE_NAME[p] + ' ', ''))}${c.until ? ' · ' + fmtT(c.until) + '까지' : ''}</span>`).join(' ')}` : `<span class="okt">${off}</span>`;
+  $('bld-det').innerHTML = `${backBtn('bld')}<article class="det"><div class="tags"><span class="${s.lvl === 'bad' ? 'r' : s.lvl === 'warn' ? 'y' : 'ok'}">${{ bad: '통행 막힘', warn: '주의', note: '상시 장벽 있음', ok: '정상' }[s.lvl]}</span></div>
+    <h2 tabindex="-1">${esc(PLACE_NAME[p])}</h2>
+    ${kv([['엘리베이터', noElev(p) ? '<span class="sev sevm">엘리베이터 없음</span>' : st('elevator', '운행 중지', '정상')], ['출입구·통로', st('barrier', '폐쇄', '정상')], ['공사·점검', st('construction', '진행 중', '없음')], ['학생 제보', s.rs.length ? `${s.rs.length}건` : '<span class="okt">없음</span>']])}
+    <h3>지금 상태 바꾸기</h3><div class="tgs big">${TG.map(([k, t]) => k === 'elevator' && noElev(p) ? '' : `<button class="tg" data-tg="${p}:${k}" aria-pressed="${!!s.has(k).length}">${t}</button>`).join('')}</div>
+    <h3>안내 문구·기한 넣어 등록</h3><form class="dform" data-place="${p}"><select name="kind" aria-label="종류">${TG.filter(([k]) => !(k === 'elevator' && noElev(p))).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><input type="text" name="note" aria-label="안내 문구" placeholder="예: 정기 점검"><input type="datetime-local" name="until" aria-label="끝나는 시각(선택)"><button class="btn">등록</button></form>
+    ${s.fixed.length ? `<h3>확인된 상시 장벽</h3><ul class="fx">${s.fixed.map(x => `<li><b>${esc(x.cat)}</b> ${esc(x.text)}${x.advice ? `<div class="note">대안: ${esc(x.advice)}</div>` : ''}</li>`).join('')}</ul><p class="note">출처: <a href="${SRC_A.url}" target="_blank" rel="noopener">${esc(SRC_A.name)} (${SRC_A.date})</a> · 이후 개선됐을 수 있어요</p>` : ''}
+    ${s.rs.length ? `<h3>학생 제보</h3><div class="plist">${s.rs.map(r => `<div class="prow"><span class="sev sev${r.sev}">${SEVT[r.sev]}</span><span class="pm"><b>${esc(r.cat)}</b><span class="ps">${esc(r.summary)}</span></span><span class="pr">공감 ${r.likes || 0}<br>${ago(r.t)}</span><button class="btn alt sm" data-fix="${r.id}">해결 처리</button></div>`).join('')}</div>` : ''}
+    ${mine.length ? `<h3>통제 기록</h3><ol class="tl">${mine.slice(0, 12).map(c => `<li><b>${esc(c.label.replace(PLACE_NAME[p] + ' ', ''))}</b>${c.sample ? ' <span class="status">예시</span>' : ''} <span class="note">${fmtT(c.t)} 등록 · ${c.off ? fmtT(c.off) + ' 해제' : c.until && c.until < Date.now() ? fmtT(c.until) + ' 종료' : c.until ? fmtT(c.until) + '까지' : '진행 중'}</span></li>`).join('')}</ol>` : ''}</article>`;
+}
 $('bq').oninput = () => renderBld();
-$('bldL').onclick = e => {
+$('v-bld').addEventListener('click', e => {
+  const f = e.target.closest('[data-bf]'); if (f) { bfil = f.dataset.bf; renderBld(); return }
+  const o = e.target.closest('[data-bopen]'); if (o) { openId.bld = o.dataset.bopen; renderBld(); scrollTo(0, 0); $('bld-det').querySelector('h2')?.focus(); return }
+  const x = e.target.closest('[data-fix]'); if (x) { reports.find(r => r.id === x.dataset.fix).open = false; DB.save('reports', reports); renderAll(); toast('해결 처리했어요. 학생 앱 경로 계산에서도 빠져요'); return }
   const b = e.target.closest('[data-tg]'); if (!b) return;
   const [place, kind] = b.dataset.tg.split(':'), t = TG.find(x => x[0] === kind), cur = liveCl().filter(c => c.place === place && c.kind === kind);
   if (cur.length) { cur.forEach(c => c.off = Date.now()); toast(`${PLACE_NAME[place]} ${t[1]} 해제했어요`) }
   else {
-    const ll = PL[place]?.ll; if (!ll) return toast('지도 데이터에 이 건물 위치가 없어요. 아래 등록에서 지도 지점을 골라 주세요', 'err');
+    const ll = PL[place]?.ll; if (!ll) return toast('지도 데이터에 이 건물 위치가 없어요', 'err');
     closures.unshift({ id: uid('c'), kind, place, ll, label: `${PLACE_NAME[place]} ${t[2]}`, until: null, t: Date.now() }); toast(`${PLACE_NAME[place]} ${t[1]} 등록했어요. 학생 앱 경로에 바로 반영돼요`);
   }
-  DB.save('closures', closures, 'closure'); renderAll(); document.querySelector(`[data-tg="${b.dataset.tg}"]`)?.focus();
-};
-$('clForm').onsubmit = e => {
-  e.preventDefault(); const kind = $('clKind').value, place = $('clPlace').value, ll = map.pin || PL[place]?.ll;
-  if (!ll) return toast('지도 데이터에 이 건물 위치가 없어요. 지도에서 지점을 눌러 주세요', 'err');
-  const name = { elevator: '엘리베이터 운행 중지', construction: '공사', barrier: '통로 폐쇄' }[kind];
-  closures.unshift({ id: uid('c'), kind, place, ll, label: `${PLACE_NAME[place]} ${name}${$('clNote').value.trim() ? ' (' + $('clNote').value.trim() + ')' : ''}`, until: $('clUntil').value ? new Date($('clUntil').value).getTime() : null, t: Date.now() });
-  DB.save('closures', closures, 'closure'); map.pin = null; e.target.reset(); $('clPlace').value = place; renderAll(); toast('통제를 등록했어요. 학생 앱 경로에 바로 반영돼요');
-};
-$('clList').onclick = e => { const b = e.target.closest('[data-cl-off]'); if (!b) return; closures.find(c => c.id === b.dataset.clOff).off = Date.now(); DB.save('closures', closures, 'closure'); renderAll(); toast('통제를 해제했어요') };
+  DB.save('closures', closures, 'closure'); renderAll(); document.querySelector(`#v-bld:not([hidden]) [data-tg="${b.dataset.tg}"]`)?.focus();
+});
+$('v-bld').addEventListener('submit', e => {
+  const f = e.target.closest('.dform'); if (!f) return; e.preventDefault();
+  const place = f.dataset.place, kind = f.kind.value, t = TG.find(x => x[0] === kind), note = f.note.value.trim(), ll = PL[place]?.ll;
+  if (!ll) return toast('지도 데이터에 이 건물 위치가 없어요', 'err');
+  closures.unshift({ id: uid('c'), kind, place, ll, label: `${PLACE_NAME[place]} ${t[2]}${note ? ' (' + note + ')' : ''}`, until: f.until.value ? new Date(f.until.value).getTime() : null, t: Date.now() });
+  DB.save('closures', closures, 'closure'); renderAll(); toast('통제를 등록했어요. 학생 앱 경로에 바로 반영돼요');
+});
 $('repT').onclick = e => { const b = e.target.closest('[data-fix]'); if (!b) return; reports.find(r => r.id === b.dataset.fix).open = false; DB.save('reports', reports); renderAll(); toast('해결 처리했어요. 학생 앱 경로 계산에서도 빠져요') };
 
 /* ---------- 게시글 목록 · 상세 공통 ---------- */
 /* 각 메뉴는 한 줄짜리 목록을 보여 주고, 하나를 누르면 그 자리에서 상세를 연다 */
-const openId = { match: null, sup: null, cert: null };
+const openId = { bld: null, match: null, sup: null, cert: null };
 const CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
 const prow = (sec, id, top, sub, right, cls = '') => `<button class="prow ${cls}" data-open="${sec}:${id}"><span class="pm"><span class="pt">${top}</span><span class="ps">${sub}</span></span><span class="pr">${right}</span>${CHEV}</button>`;
 const backBtn = sec => `<button class="back" data-back="${sec}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>목록</button>`;
@@ -124,7 +140,7 @@ function showDet(sec) {
   document.querySelector(`#v-${sec} > h1`).hidden = !!id;
 }
 document.addEventListener('click', e => {
-  const bl = e.target.closest('[data-bld]'); if (bl) { $('bq').value = PLACE_NAME[bl.dataset.bld]; bfil = 'all'; renderBld(); tab('bld'); scrollTo(0, 0); return }
+  const bl = e.target.closest('[data-bld]'); if (bl) { openId.bld = bl.dataset.bld; renderBld(); tab('bld'); scrollTo(0, 0); return }
   const o = e.target.closest('[data-open]'); if (o) { const [sec, id] = o.dataset.open.split(':'); openId[sec] = id; renderAll(); scrollTo(0, 0); $(sec + '-det').querySelector('h2')?.focus(); return }
   const b = e.target.closest('[data-back]'); if (b) { const sec = b.dataset.back; const id = openId[sec]; openId[sec] = null; renderAll(); document.querySelector(`[data-open="${sec}:${id}"]`)?.focus() }
 });
@@ -325,7 +341,6 @@ function loadDio() { const f = $('dioFrame'); if (!f.src && f.clientWidth > 0) {
 new ResizeObserver(loadDio).observe($('dioFrame'));
 /* 디오라마의 건물 라벨(같은 출처 iframe 안의 HTML 버튼) 위에 장애학생 이동에 영향을 주는 상태를 배지로 붙인다.
    디오라마 파일은 건드리지 않고, 라벨을 이름으로 찾아 그 위에 얹는다. 3초마다 다시 맞춘다(라벨이 다시 그려져도 따라감) */
-const nm = s => String(s || '').replace(/\s+/g, '');
 /* 배지 색은 bef.css 변수(밝은 값)를 읽어 쓴다. 디오라마는 밝은 화면이라 밝은 테마 값으로 고정 */
 const cssColor = v => { const e = document.createElement('i'); e.style.cssText = `color-scheme:light;color:var(${v})`; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c };
 const SEVK = {}; const sevk = k => SEVK[k] ||= cssColor({ r: '--red', w: '--warn', m: '--mute' }[k]);
@@ -353,7 +368,7 @@ function decorateDio() {
     const hit = byName[nm(lab.textContent)]; if (!hit) continue;
     const box = d.createElement('div'); box.className = 'bf-bd';
     box.innerHTML = hit[1].map(([t, k]) => `<button type="button" style="background:${sevk(k)}" title="${esc(PLACE_NAME[hit[0]])} 상태 보기">${esc(t)}</button>`).join('');
-    box.onclick = e => { e.stopPropagation(); $('bq').value = PLACE_NAME[hit[0]]; bfil = 'all'; renderBld(); tab('bld'); scrollTo(0, 0) };
+    box.onclick = e => { e.stopPropagation(); openId.bld = hit[0]; renderBld(); tab('bld'); scrollTo(0, 0) };
     dioLayer.append(box); dioLinks.push([lab, box]);
   }
   /* 라벨은 카메라가 움직일 때마다 자리를 바꾸므로 매 프레임 라벨 위로 따라 붙인다 */
