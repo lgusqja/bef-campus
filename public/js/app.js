@@ -36,7 +36,7 @@ document.querySelectorAll('dialog.sheet').forEach(d => d.addEventListener('click
 
 /* ================= 공통: 탭, 헤더 ================= */
 /* 아래 탭은 5개 묶음이고, 묶음 안에 하위 화면이 있으면 위쪽에 작은 전환 버튼을 띄운다 */
-const GROUPS = { home: [['home', '홈']], together: [['together', '행사 함께 가기']], help: [['match', '도움'], ['support', '편의지원']], way: [['assist', '길 찾기'], ['eye', '카메라'], ['report', '제보']], me: [['profile', '내 활동']] };
+const GROUPS = { home: [['home', '홈']], together: [['together', '행사']], help: [['match', '도움'], ['support', '편의지원']], way: [['assist', '길 찾기'], ['eye', '카메라'], ['report', '제보']], me: [['profile', '내 활동']] };
 const VIEWS = Object.values(GROUPS).flat().map(x => x[0]);
 const groupOf = v => Object.keys(GROUPS).find(g => GROUPS[g].some(x => x[0] === v)) || 'home';
 function tab(v) {
@@ -70,7 +70,7 @@ syncVoice();
 $('meBtn').onclick = () => user ? tab('profile') : openLogin();
 function syncHeader() {
   $('meAv').textContent = user?.name?.[0] || ''; $('meAv').hidden = !user; $('meName').textContent = user ? user.name : '회원가입'; document.body.classList.toggle('guest', !user); $('inBtn').hidden = !!user; $('meBtn').setAttribute('aria-label', user ? '내 활동' : '회원가입 또는 로그인');
-  $('prof').value = myType(); $('aiStat').textContent = AI.mode() === 'demo' ? 'AI 미연결' : 'AI 연결됨'; $('aiStat').classList.toggle('demo', AI.mode() === 'demo'); $('aiStat').title = AI.label(); $('pModel').textContent = AI.label();
+  $('prof').value = myType(); $('aiStat').textContent = AI.checking ? '확인 중' : AI.mode() === 'demo' ? 'AI 미연결 · 다시 시도' : 'AI 연결됨'; $('aiStat').classList.toggle('demo', AI.mode() === 'demo'); $('aiStat').title = AI.label(); $('pModel').textContent = AI.label();
   $('sRep').textContent = openReps().length; $('sAi').textContent = AI.stats.calls; $('sMs').textContent = AI.stats.ms ? (AI.stats.ms / 1000).toFixed(1) + '초' : '-';
 }
 const srcs = ['동국대학교 공식 캠퍼스맵 건물 목록']; const showSrcs = () => $('srcs').textContent = srcs.join(', ');
@@ -190,7 +190,7 @@ function startGPS(quiet) {
 function autoGPS() { if (gpsOn || !navigator.geolocation) return; if (navigator.permissions?.query) navigator.permissions.query({ name: 'geolocation' }).then(s => { if (s.state === 'granted') startGPS(true) }).catch(() => { }); }
 async function initMap() {
   const ok = await loadCampus();
-  $('mapSrc').textContent = ok ? source : '지도 데이터를 불러오지 못했어요'; $('mapSrc').title = ok ? `건물 ${OSM.buildings.length} · 길 ${OSM.ways.length} · 공식 건물 ${PLACES.filter(p => p.ll).length}/${PLACES.length} 연결` : '';
+  $('mapSrc').textContent = ok ? source : ''; if (!ok) { $('mapSrc').innerHTML = '지도를 불러오지 못했어요 <button class="btn alt sm" id="mapRetry">다시 시도</button>'; $('mapRetry').onclick = () => { $('mapSrc').textContent = '지도 불러오는 중'; initMap().then(() => { if (ROUTE) map.draw(); renderTogether() }) } } $('mapSrc').title = ok ? `건물 ${OSM.buildings.length} · 길 ${OSM.ways.length} · 공식 건물 ${PLACES.filter(p => p.ll).length}/${PLACES.length} 연결` : '';
   if (ok) { srcs.push(source.includes('추출본') ? '팀 디오라마 OSM 추출본' : '오픈스트리트맵 건물·보행로·계단·출입구'); showSrcs() }
   refreshSelects(); map.reports = reports; map.sos = sos; map.blocks = blocks(); map.fit();
 }
@@ -999,10 +999,10 @@ function renderProfile() {
   <div id="ttList">${TT.map((c, i) => `<div style="display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0"><b style="min-width:92px">${esc(c.d || '매일')} ${esc(c.t)}</b><span style="flex:1">${esc(c.c)} · ${esc(c.room)}</span><button class="btn alt sm" data-tt-del="${i}" aria-label="${esc(c.c)} 삭제">삭제</button></div>`).join('') || '<p class="note">등록한 수업이 없어요</p>'}</div>
   <form class="f" id="ttForm" style="margin-top:12px"><div class="grid3"><label>요일<select name="d"><option>월</option><option>화</option><option>수</option><option>목</option><option>금</option><option>토</option></select></label><label>시작<input type="text" name="t" placeholder="09:00" pattern="[0-2]?[0-9]:[0-5][0-9]" required></label><label>끝<input type="text" name="e" placeholder="10:15" pattern="[0-2]?[0-9]:[0-5][0-9]" required></label></div>
   <div class="grid3"><label>과목<input type="text" name="c" required></label><label>건물<select name="p">${placeOptions('newEng')}</select></label><label>호실<input type="text" name="room" placeholder="예: 3173호"></label></div><button class="btn sm">수업 추가</button></form></div>
-  <div class="row" style="margin-top:16px"><button class="btn alt" id="pfSet">개발자 설정</button><button class="btn alt" id="pfOut">로그아웃</button></div>`;
+  <div class="row" style="margin-top:16px">${/[?&]debug/.test(location.search) ? '<button class="btn alt" id="pfSet">개발자 설정</button>' : ''}<button class="btn alt" id="pfOut">로그아웃</button></div>`;
   $('pfSave').onclick = () => { const v = [...$('pfNeeds').querySelectorAll('input:checked')].map(i => i.value); if (isHelper(user)) { user.skills = v; if (h) { h.skills = v; DB.save('helpers', helpers) } } else { user.needs = v; user.guardian = $('pfGuard').value } setUser(user); toast('저장했어요') };
   $('pfOut').onclick = () => { localStorage.removeItem('bef.user'); localStorage.removeItem('bef.timetable'); TT = []; user = null; syncHeader(); syncV(); renderAll(); tab('home'); toast('로그아웃했어요') };
-  $('pfSet').onclick = openSettings;
+  if ($('pfSet')) $('pfSet').onclick = openSettings;
   $('ttForm').onsubmit = e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); TT.push({ d: f.d, t: f.t.padStart(5, '0'), e: f.e.padStart(5, '0'), c: f.c.trim(), p: f.p, room: `${PLACE_NAME[f.p]} ${f.room.trim()}`.trim() }); store.set('timetable', TT); renderProfile(); toast('수업을 추가했어요') };
   $('ttList').onclick = e => { const b = e.target.closest('[data-tt-del]'); if (!b) return; TT.splice(+b.dataset.ttDel, 1); store.set('timetable', TT); renderProfile() };
   $('pfBox').querySelectorAll('[data-cert]').forEach(b => b.onclick = () => showCert(matches.find(m => m.id === b.dataset.cert)));
@@ -1034,9 +1034,10 @@ $('sosDlg').addEventListener('close', () => clearInterval(sosT));
 
 /* ================= 설정, 단축키, 실시간 반영 ================= */
 function openSettings() { $('prov').value = S.prov; $('base').value = S.base; $('model').value = S.model; $('apikey').value = S.key; $('dlg').showModal() }
-$('aiStat').onclick = openSettings; $('aiStat').style.cursor = 'pointer';
+/* 개발자 설정은 주소에 ?debug 를 붙였을 때만 열린다. 평소에는 AI 상태를 누르면 연결을 다시 확인한다 */
+const DEBUG = /[?&]debug/.test(location.search);
+$('aiStat').onclick = () => DEBUG ? openSettings() : AI.init().then(syncHeader); $('aiStat').style.cursor = 'pointer';
 $('dlg').onclose = () => { if ($('dlg').returnValue !== 'save') return; saveSettings({ prov: $('prov').value, base: $('base').value || 'https://api.openai.com/v1', model: $('model').value.trim(), key: $('apikey').value.trim() }); syncHeader() };
-$('resetData').onclick = () => { if (confirm('예시 데이터를 모두 지울까요? 직접 올린 내용은 남아요.')) { DB.clearSample(); reload(); renderAll(); toast('예시 데이터를 지웠어요') } };
 addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
   const i = '1234567'.indexOf(e.key); if (i >= 0) return tab(VIEWS[i]);

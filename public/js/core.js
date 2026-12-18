@@ -91,17 +91,22 @@ export function toast(msg, kind = '') {
 }
 
 /* ---------- AI 연결: 배포 서버(키는 서버 환경변수) → 없으면 데모 ---------- */
-export const S = store.get('settings', { prov: 'auto', base: 'https://api.openai.com/v1', model: '', key: '' });
+/* 시간 제한이 있는 fetch: 응답이 없으면 ms 뒤에 끊는다(멈춘 화면 대신 실패로 처리해 다시 시도할 수 있게) */
+export const tfetch = (url, opt = {}, ms = 8000) => fetch(url, { ...opt, signal: AbortSignal.timeout(ms) });
+/* API 키는 브라우저에 저장하지 않는다. 개발자 설정에서 넣은 키는 이 탭이 열려 있는 동안만 쓴다 */
+export const S = { ...store.get('settings', { prov: 'auto', base: 'https://api.openai.com/v1', model: '' }), key: '' };
+if (store.get('settings', null)?.key !== undefined) { const { key, ...rest } = store.get('settings', {}); store.set('settings', rest) }
 let server = null;
 export const AI = {
   stats: store.get('aistats', { calls: 0, ms: 0 }),
-  async init() { try { const r = await fetch('/api/ai'); if (r.ok) server = await r.json() } catch (e) { } emit('ai', this.label()) },
+  checking: true,
+  async init() { this.checking = true; emit('ai', this.label()); try { const r = await tfetch('/api/ai', {}, 7000); if (r.ok) server = await r.json() } catch (e) { } this.checking = false; emit('ai', this.label()) },
   mode() { if (S.prov === 'auto' || S.prov === 'server') return server?.ok ? 'server' : 'demo'; if (S.prov !== 'demo' && !S.key) return 'demo'; return S.prov },
   label() { return { server: '서버 AI · ' + (server?.model || ''), openai: 'OpenAI 호환 · ' + (S.model || '모델 미지정'), anthropic: 'Anthropic · ' + (S.model || 'claude-haiku-5-5'), gemini: 'Gemini · ' + (S.model || ''), demo: 'AI 미연결 (기본 응답)' }[this.mode()] },
   async ask(system, user, img) {
     const m = this.mode();
     if (m === 'server') {
-      const r = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ system, user, image: img ? { mime: img.mime, b64: img.b64 } : null }) });
+      const r = await tfetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ system, user, image: img ? { mime: img.mime, b64: img.b64 } : null }) }, 30000);
       const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || ('서버 ' + r.status)); return j.text;
     }
     if (m === 'openai') {
@@ -122,7 +127,7 @@ export const AI = {
     throw new Error('demo');
   }
 };
-export function saveSettings(v) { Object.assign(S, v); store.set('settings', S); emit('ai', AI.label()) }
+export function saveSettings(v) { Object.assign(S, v); const { key, ...rest } = S; store.set('settings', rest); emit('ai', AI.label()) }
 export function parseJSON(t) { const s = String(t).replace(/```json|```/g, ''); const a = s.indexOf('{'), b = s.lastIndexOf('}'); return JSON.parse(s.slice(a, b + 1)) }
 
 /* 처리 과정 패널: 입력 → 맥락(검색 결과 등) → 모델 응답을 단계별로 보여 준다 */

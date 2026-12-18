@@ -23,9 +23,9 @@ const centroid = c => { let a = 0, b = 0; c.forEach(p => { a += p[0]; b += p[1] 
 export let source = '';
 export async function loadCampus() {
   let j = null;
-  try { const r = await fetch('/api/campus'); if (r.ok) j = await r.json(); if (j?.buildings?.length) { store.set('osm', j); source = '오픈스트리트맵 실시간' } else j = null } catch (e) { }
+  try { const r = await fetch('/api/campus', { signal: AbortSignal.timeout(7000) }); if (r.ok) j = await r.json(); if (j?.buildings?.length) { store.set('osm', j); source = '오픈스트리트맵 실시간' } else j = null } catch (e) { }
   if (!j) { j = store.get('osm', null); if (j) source = '저장된 오픈스트리트맵' }
-  if (!j) { try { j = await (await fetch('/data/campus-fallback.json')).json(); source = '팀 디오라마 OSM 추출본(오프라인)' } catch (e) { } }
+  if (!j) { try { j = await (await fetch('/data/campus-fallback.json', { signal: AbortSignal.timeout(10000) })).json(); source = '팀 디오라마 OSM 추출본(오프라인)' } catch (e) { } }
   if (!j?.buildings?.length) return false;
   OSM = j;
   for (const p of PLACES) {

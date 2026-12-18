@@ -27,7 +27,7 @@
 
 <nav class="tabs" aria-label="메뉴"><div class="hin" role="tablist">
   <button role="tab" data-g="home" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>홈</button>
-  <button role="tab" data-g="together" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3 3-5 6-5s6 2 6 5M12 20c0-3 3-5 6-5 1.5 0 3 .5 4 1.5"/></svg>함께</button>
+  <button role="tab" data-g="together" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3 3-5 6-5s6 2 6 5M12 20c0-3 3-5 6-5 1.5 0 3 .5 4 1.5"/></svg>행사</button>
   <button role="tab" data-g="help" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-4.5-9.5-9A5 5 0 0 1 12 6.5 5 5 0 0 1 21.5 12C19 16.5 12 21 12 21z"/></svg>도움</button>
   <button role="tab" data-g="way" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></svg>길 찾기</button>
   <button role="tab" data-g="me" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>내 활동</button>
@@ -183,12 +183,12 @@
 
 <dialog id="dlg"><form method="dialog" class="dbody" id="setForm">
   <h2>개발자 설정</h2>
-  <p class="note">배포 사이트는 서버 환경변수의 키(대회 지급 크레딧)로 동작해서 바꿀 필요가 없어요. 아래 직접 연결은 서버 없이 시험할 때만 쓰고, 키는 이 브라우저에만 저장돼요.</p>
+  <p class="note">배포 사이트는 서버 환경변수의 키(대회 지급 크레딧)로 동작해서 바꿀 필요가 없어요. 아래 직접 연결은 서버 없이 시험할 때만 쓰고, 키는 저장되지 않고 이 탭을 닫으면 사라져요.</p>
   <label for="prov">연결 방식<select id="prov"><option value="auto">자동 (서버에 연결된 AI)</option><option value="openai">OpenAI 호환 API 직접 연결</option><option value="anthropic">Anthropic API 직접 연결</option><option value="gemini">Google Gemini API 직접 연결</option><option value="demo">AI 끄기 (기본 응답만)</option></select></label>
   <label for="base">API 주소 (OpenAI 호환만)<input type="text" id="base" placeholder="https://api.openai.com/v1"></label>
   <label for="model">모델 이름<input type="text" id="model"></label>
   <label for="apikey">API 키<input type="password" id="apikey" autocomplete="off"></label>
-  <div class="row"><button class="btn" value="save">저장</button><button class="btn alt" value="cancel">닫기</button><button class="btn alt" type="button" id="resetData">예시 데이터 지우기</button></div>
+  <div class="row"><button class="btn" value="save">저장</button><button class="btn alt" value="cancel">닫기</button></div>
 </form></dialog>
 
 <dialog id="certDlg" class="wide"><div class="dbody"><div id="certBox"></div><div class="row"><button class="btn" id="certPrint">인쇄 · PDF 저장</button><button class="btn alt" onclick="this.closest('dialog').close()">닫기</button></div></div></dialog>
