@@ -569,7 +569,7 @@ function followUp(q) {
   return false;
 }
 const askSupport = q => assist(q, 'supChat');
-function goStep(i, quiet) { if (!ROUTE || ROUTE.fail) return; stepIdx = Math.max(0, Math.min(ROUTE.steps.length - 1, i)); routeCard?.querySelectorAll('.route li').forEach(li => { const on = +li.dataset.i === stepIdx; li.classList.toggle('cur', on); if (on) li.scrollIntoView({ block: 'nearest' }) }); const s = ROUTE.steps[stepIdx]; map.stepAt = s.at; map.draw(); if (!quiet) say(spokenStep(s, ROUTE, stepIdx)) }
+function goStep(i, quiet) { if (!ROUTE || ROUTE.fail) return; stepIdx = Math.max(0, Math.min(ROUTE.steps.length - 1, i)); routeCard?.querySelectorAll('.route li').forEach(li => { const on = +li.dataset.i === stepIdx; li.classList.toggle('cur', on); if (on) li.scrollIntoView({ block: 'nearest' }) }); const s = ROUTE.steps[stepIdx]; map.stepAt = s.at; map.draw(); if (!quiet) say(stepIdx > 0 ? nowStep(s) : spokenStep(s, ROUTE, stepIdx)) }
 
 /* ---------- 실시간 위치 따라가기 ----------
    GPS(또는 미리 걸어 보기) 위치가 들어올 때마다: 다음 안내 지점 10m 안이면 자동으로 다음 단계,
@@ -592,12 +592,12 @@ function navStart(card, sim, quiet) {
     showRoute(live,card);
   }
   PENDING=null;
-  navStop(); routeCard = card; NAV.on = true; NAV.off = 0; map.meLabel = '현재 위치'; POS = ROUTE.start; map.me = POS;
+  navStop(); routeCard = card; NAV.on = true; NAV.off = 0; NAV.talk = null; NAV.owe = null; NAV.accWarned = false; keepAwake(!sim); map.meLabel = '현재 위치'; POS = ROUTE.start; map.me = POS;
   if (sim) { simReset(); NAV.sim = setInterval(simTick, 500); navStat('미리 걸어 보는 중: 경로를 따라 위치가 움직여요') }
   else { $('startSel').value = 'gps'; startGPS(quiet); navStat('GPS로 위치를 따라가는 중이에요. 화면을 켜 두세요') }
   goStep(0, quiet);
 }
-function navStop() { if (!NAV.on) return; NAV.on = false; clearInterval(NAV.sim); NAV.sim = null; map.meLabel = '출발'; navStat('안내를 끝냈어요'); POS = null; map.me = startLL(); map.draw() }
+function navStop() { if (!NAV.on) return; NAV.on = false; keepAwake(false); clearInterval(NAV.sim); NAV.sim = null; map.meLabel = '출발'; navStat('안내를 끝냈어요'); POS = null; map.me = startLL(); map.draw() }
 function simReset() { NAV.pts = routePoints(ROUTE); NAV.seg = 0; NAV.t = 0 }
 function simTick() {
   if (!NAV.on || !NAV.pts) return; let move = 7;
@@ -605,13 +605,59 @@ function simTick() {
   const a = NAV.pts[NAV.seg], b = NAV.pts[Math.min(NAV.seg + 1, NAV.pts.length - 1)];
   onPos([a[0] + (b[0] - a[0]) * NAV.t, a[1] + (b[1] - a[1]) * NAV.t]);
 }
+/* 걷는 동안 GPS로 계속 말해 준다(사용자가 "그만"이라고 하거나 새 목적지를 말할 때까지):
+   다음 꺾는 곳·계단·차도 30m 앞에서 미리, 꺾는 곳에서 바로(goStep), 긴 직진은 60m마다 남은 거리, 도착 25m 앞에서 한 번.
+   사용자가 말하는 중이거나 다른 답을 읽는 중이면 미루고 다음 위치에서 다시 본다 */
+const round5 = d => Math.max(5, Math.round(d / 5) * 5);
+function turnOf(s) {
+  const t = String(s?.t || ''); let m;
+  if ((m = t.match(/^(오른쪽|왼쪽) (\d+)시 방향으로/))) return `${m[1]} ${m[2]}시 방향으로 꺾으세요`;
+  if ((m = t.match(/^(살짝 )?(오른쪽|왼쪽)으로/))) return `${m[1] || ''}${m[2]}으로 꺾으세요`;
+  return /^뒤로 돌아/.test(t) ? '뒤로 돌아서 가세요' : '';
+}
+const KIND_AHEAD = { steps: '계단이에요', road: '차도 구간이에요', link: '건물 안 지름길이에요' };
+function aheadText(s, d) {
+  const turn = turnOf(s), kind = KIND_AHEAD[s.k] || '';
+  if (turn) return `${round5(d)}미터 앞에서 ${turn}.${kind ? ' 그다음 ' + kind + '.' : ''}`;
+  return kind ? `${round5(d)}미터 앞부터 ${kind}.` : '';
+}
+/* 꺾는 곳에 왔을 때: "지금 오른쪽 3시 방향으로 꺾으세요. 그다음 15미터." */
+function nowStep(s) {
+  const turn = turnOf(s), rest = meters(String(s.t).replace(/^(오른쪽|왼쪽) \d+시 방향으로 |^(살짝 )?(오른쪽|왼쪽)으로 |^뒤로 돌아 |^직진 /, ''));
+  if (s.k === 'link' || s.k === 'end') return meters(s.t);
+  return turn ? `지금 ${turn}. 그다음 ${rest}.` : `직진, ${rest}.`;
+}
+function navTalk(ll, left) {
+  if (!NAV.on || !ROUTE || ROUTE.fail) return;
+  const busy = listening || speechSynthesis.speaking;
+  if (NAV.owe != null && !listening) { const i = NAV.owe; NAV.owe = null; if (i === stepIdx) return say(nowStep(ROUTE.steps[i])) }
+  if (!NAV.sim && gpsAcc > 40 && !NAV.accWarned && !busy) { NAV.accWarned = true; return say('위치 오차가 커서 안내가 늦을 수 있어요.') }
+  const i = stepIdx + 1, next = ROUTE.steps[i]; if (!next) return;
+  const d = dist(ll, next.at);
+  if (NAV.talk?.R !== ROUTE || NAV.talk.i !== i) NAV.talk = { R: ROUTE, i, start: d, keep: d, pre: false, end: false };
+  const T = NAV.talk;
+  if (busy) return;
+  if (next.k === 'end') { if (left <= 25 && left >= 12 && !T.end) { T.end = true; return say(`${ROUTE.dest.name} 출입구까지 ${round5(left)}미터 남았어요.`) } }
+  else if (!T.pre && d <= 30 && d > 12 && T.start >= 40) { const t = aheadText(next, d); T.pre = true; if (t) return say(t) }
+  if (d > 60 && T.keep - d >= 60) { T.keep = d; say(`계속 직진하세요. 다음 안내까지 ${Math.round(d / 10) * 10}미터.`) }
+}
+/* 안내 중에는 화면이 꺼지지 않게 한다(꺼지면 GPS와 음성이 멈춘다). 다른 앱에 다녀오면 다시 켠다 */
+async function keepAwake(on) {
+  try {
+    if (on && !NAV.lock && navigator.wakeLock && document.visibilityState === 'visible') { NAV.lock = await navigator.wakeLock.request('screen'); NAV.lock.addEventListener('release', () => { NAV.lock = null }) }
+    else if (!on && NAV.lock) { const l = NAV.lock; NAV.lock = null; await l.release() }
+  } catch (e) { }
+}
+document.addEventListener('visibilitychange', () => { if (NAV.on && !NAV.sim && document.visibilityState === 'visible') keepAwake(true) });
 function onPos(ll) {
   POS = ll; map.me = ll; map.meAcc = NAV.sim ? 0 : gpsAcc;
   if (!NAV.on || !ROUTE || ROUTE.fail) return map.draw();
   const left = Math.round(dist(ll, ROUTE.end));
   if (left < 12) { goStep(ROUTE.steps.length - 1, true); const name = ROUTE.dest.name; navStop(); say(`${name}에 도착했어요.${routeCard?.dataset.classRoom?' 수업 장소는 '+routeCard.dataset.classRoom+'입니다.':''}`); return }
   if (offRoute(ROUTE, ll) > 30) { if (++NAV.off >= 2) { NAV.off = 0; return reroute('길을 벗어나 다시 찾았어요.') } } else NAV.off = 0;
-  for (let i = ROUTE.steps.length - 2; i > stepIdx; i--) if (dist(ll, ROUTE.steps[i].at) < 10) { goStep(i); break }
+  /* 꺾는 곳 10m 안이면 다음 단계. 사용자가 말하는 중이면 단계만 넘기고 말은 끝난 뒤에 한다 */
+  for (let i = ROUTE.steps.length - 2; i > stepIdx; i--) if (dist(ll, ROUTE.steps[i].at) < 10) { goStep(i, listening); NAV.owe = listening ? i : null; break }
+  navTalk(ll, left);
   navStat(`${NAV.sim ? '미리 걸어 보기' : 'GPS'} 추적 중 · 도착까지 직선 ${left}m`); map.draw();
 }
 function reroute(msg) {
