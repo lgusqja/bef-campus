@@ -518,3 +518,9 @@ a.link{font-size:13px;color:var(--mute);text-decoration:none}
 /* + 가 붙은 머리줄 버튼: 기호와 글자를 붙여 한 덩어리로 */
 .pagehead .btn.sm{gap:4px;padding:8px 16px 8px 12px}
 .pagehead .btn.sm svg{width:16px;height:16px}
+/* 행사: 제목 없이 분류 줄 오른쪽에 등록 버튼 */
+.filtrow{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.filtrow .chips{flex:1;min-width:0;margin:0}
+.filtrow .btn.sm{flex:none;gap:4px;padding:8px 16px 8px 12px}
+.filtrow .btn.sm svg{width:16px;height:16px}
+.filtrow .chips{padding:2px 0}
