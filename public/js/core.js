@@ -20,14 +20,17 @@ bc && (bc.onmessage = e => listeners.forEach(f => f(e.data)));
 addEventListener('storage', e => { if (e.key?.startsWith('bef.')) listeners.forEach(f => f({ type: 'storage', data: e.key.slice(4) })) });
 
 /* ---------- 데이터 묶음 (시드 + 저장) ---------- */
-import { SEED, SEED_VERSION } from './seed.js';
+import { SEED, SEED_VERSION, SAMPLE } from './seed.js';
 /* 시드가 바뀌면 예전 시연 데이터(지어낸 제보 등)를 지운다. 로그인과 설정은 남긴다 */
 if (store.get('seedv', 0) !== SEED_VERSION) { Object.keys(SEED).forEach(k => localStorage.removeItem('bef.' + k)); store.set('seedv', SEED_VERSION) }
 export const DB = {
   load(k) { return store.get(k, null) ?? structuredClone(SEED[k]) },
   save(k, v, why) { store.set(k, v); emit('db', { k, why }); push(k, v) },
   reset() { Object.keys(SEED).forEach(k => { localStorage.removeItem('bef.' + k); push(k, structuredClone(SEED[k])) }); emit('db', { k: '*' }) },
-  shared: false
+  shared: false,
+  /* 둘러보기용 예시 데이터를 넣거나(sample 표시) 지운다 */
+  loadSample() { for (const k of Object.keys(SAMPLE)) { if (k === 'timetable') continue; const cur = (this.load(k) || []).filter(x => !x.sample); this.save(k, [...structuredClone(SAMPLE[k]).map(x => ({ ...x, sample: true })), ...cur]) } },
+  clearSample() { for (const k of Object.keys(SAMPLE)) if (k !== 'timetable') this.save(k, (this.load(k) || []).filter(x => !x.sample)) }
 };
 /* 기기 간 공유: 서버(/api/db)에 저장소가 있으면 저장할 때 올리고 3초마다 바뀐 것을 받아 온다.
    서버가 없거나 저장소가 없으면 조용히 브라우저 저장소만 쓴다(같은 브라우저의 탭끼리는 BroadcastChannel로 공유). */
@@ -94,7 +97,7 @@ export const AI = {
   stats: store.get('aistats', { calls: 0, ms: 0 }),
   async init() { try { const r = await fetch('/api/ai'); if (r.ok) server = await r.json() } catch (e) { } emit('ai', this.label()) },
   mode() { if (S.prov === 'auto' || S.prov === 'server') return server?.ok ? 'server' : 'demo'; if (S.prov !== 'demo' && !S.key) return 'demo'; return S.prov },
-  label() { return { server: '서버 AI · ' + (server?.model || ''), openai: 'OpenAI 호환 · ' + (S.model || '모델 미지정'), anthropic: 'Anthropic · ' + (S.model || 'claude-haiku-5-5'), gemini: 'Gemini · ' + (S.model || ''), demo: '데모 모드' }[this.mode()] },
+  label() { return { server: '서버 AI · ' + (server?.model || ''), openai: 'OpenAI 호환 · ' + (S.model || '모델 미지정'), anthropic: 'Anthropic · ' + (S.model || 'claude-haiku-5-5'), gemini: 'Gemini · ' + (S.model || ''), demo: 'AI 미연결 (기본 응답)' }[this.mode()] },
   async ask(system, user, img) {
     const m = this.mode();
     if (m === 'server') {
@@ -137,7 +140,7 @@ export async function run({ input, context = [], system, user, img, demo, label 
   catch (e) { if (e.message !== 'demo') err = e.message; used = 'demo'; await new Promise(r => setTimeout(r, 400)); out = demo() }
   const ms = Math.round(performance.now() - t0);
   AI.stats.calls++; AI.stats.ms = ms; store.set('aistats', AI.stats); emit('aistat', AI.stats);
-  lastPipe = [...base, { t: (used === 'demo' ? '데모 응답' : AI.label() + ' 응답') + (err ? ` (연결 실패: ${err}, 데모로 대체)` : '') + ` · ${(ms / 1000).toFixed(1)}초`, pre: JSON.stringify(out, null, 2), st: 'done' }];
+  lastPipe = [...base, { t: (used === 'demo' ? '기본 응답' : AI.label() + ' 응답') + (err ? ` (AI 연결 실패: ${err})` : '') + ` · ${(ms / 1000).toFixed(1)}초`, pre: JSON.stringify(out, null, 2), st: 'done' }];
   pipe(lastPipe);
   return { out, used, ms };
 }

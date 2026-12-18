@@ -1,0 +1,11 @@
+{
+  "name": "베프캠퍼스",
+  "short_name": "베프캠퍼스",
+  "description": "장애학생을 위한 AI 배리어프리 캠퍼스: 음성 길 안내, 동행, 편의지원 신청, SOS",
+  "lang": "ko",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f7fb",
+  "theme_color": "#1e3a8a",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

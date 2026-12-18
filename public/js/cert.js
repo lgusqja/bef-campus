@@ -11,6 +11,6 @@ export function certHTML(m, h) {
   ].map(([k, v]) => `<tr><th style="border:1px solid #111;background:#f3f3f3;padding:10px;width:120px;text-align:left">${k}</th><td style="border:1px solid #111;padding:10px">${v}</td></tr>`).join('')}</table>
   <p style="margin:28px 0;font-size:16px;line-height:1.8">위 학생은 베프캠퍼스 동행 매칭을 통해 장애학생의 대학생활 참여를 지원하는 활동을 성실히 수행하였기에 이를 확인합니다. 본 확인서는 협약 대학의 봉사시간·비교과 인증·사회봉사 학점 신청 자료로 활용할 수 있습니다.</p>
   <div style="display:flex;justify-content:space-around;margin-top:30px;font-size:18px;font-weight:800"><span>동국대학교 장애학생지원센터</span><span>베프캠퍼스</span></div>
-  <p style="text-align:center;font-size:12px;color:#666;margin-top:24px">시연용 견본입니다. 실제 발급은 협약 대학의 승인 절차를 거칩니다.</p></div>`;
+  <p style="text-align:center;font-size:12px;color:#666;margin-top:24px">이 확인서는 협약 대학 장애학생지원센터의 승인 후 효력이 있습니다.</p></div>`;
 }
 export function nextCertNo(matches) { const n = matches.filter(m => m.cert).length + 1; return `BF-${new Date().getFullYear()}-${String(n).padStart(4, '0')}` }

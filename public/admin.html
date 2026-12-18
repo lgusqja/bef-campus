@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>베프캠퍼스 · 장애학생지원센터 관리자</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#1e3a8a">
+<meta name="robots" content="noindex">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
 <link rel="stylesheet" href="/css/app.css">
 <link rel="stylesheet" href="/css/theme.css">
@@ -31,12 +34,12 @@ nav.side{grid-template-columns:none}
 </head>
 <body>
 <header class="top"><div class="hin">
-  <a class="logo" href="/admin.html"><span class="mk" aria-hidden="true">BF</span><span>베프캠퍼스 관리자<small>동국대학교 장애학생지원센터 (시연)</small></span></a>
+  <a class="logo" href="/admin.html"><span class="mk" aria-hidden="true">BF</span><span>베프캠퍼스 관리자<small>동국대학교 장애학생지원센터</small></span></a>
   <div class="sp"></div>
   <span class="st" id="aiStat">AI 확인 중</span>
   <a class="pill" href="/" style="text-decoration:none;display:inline-flex;align-items:center">학생 앱 열기</a>
 </div></header>
-<div class="shell">
+<div class="shell" id="adminShell" hidden>
 <nav class="side" role="tablist" aria-label="관리 메뉴">
   <button role="tab" data-v="dash" aria-selected="true">대시보드</button>
   <button role="tab" data-v="match" aria-selected="false">매칭 관리</button>
@@ -78,6 +81,8 @@ nav.side{grid-template-columns:none}
 </div>
 <aside class="ai" style="max-width:1440px;margin:0 auto 20px;padding:0 20px;position:static;max-height:none"><div class="panel"><h2>AI가 지금 하는 일 <span id="pModel"></span></h2><div class="pipe" id="pipe"><p class="note" style="margin:0">추천 배정, 초안 다듬기, 리포트 생성 과정이 여기에 보여요.</p></div></div></aside>
 <dialog id="certDlg" class="wide"><div class="dbody"><div id="certBox"></div><div class="row"><button class="btn" onclick="print()">인쇄 · PDF 저장</button><button class="btn alt" onclick="this.closest('dialog').close()">닫기</button></div></div></dialog>
+<dialog id="gate"><form class="dbody" id="gateForm"><h2>관리자 확인</h2><p class="note">장애학생지원센터 담당자만 들어올 수 있어요.</p><label>관리자 암호<input type="password" id="gateCode" autocomplete="current-password" required></label><p class="note warn" id="gateNote" aria-live="polite"></p><div class="row"><button class="btn">들어가기</button><a class="btn alt" href="/">학생 앱으로</a></div></form></dialog>
+<div id="gateWarn" class="note" hidden style="max-width:1440px;margin:8px auto 0;padding:0 20px;color:var(--warn);font-weight:600">관리자 암호(ADMIN_CODE)가 설정되지 않아 누구나 이 화면을 열 수 있어요. 배포할 때 꼭 설정하세요.</div>
 <div class="sr" aria-live="assertive" id="sayLive"></div>
 <script type="module" src="/js/admin.js"></script>
 </body>

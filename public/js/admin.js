@@ -68,7 +68,7 @@ function renderMatch() {
   $('mk').innerHTML = [[cnt('open'), '배정 필요'], [cnt('matched') + cnt('schedule'), '매칭·일정 조율'], [cnt('progress'), '활동 진행'], [cnt('done'), '종료'], [hrs, '인정 봉사시간']].map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('');
   $('mf').innerHTML = [['all', '전체'], ...FLOW].map(([k, v]) => `<button class="chip" data-mf="${k}" aria-pressed="${k === mf}">${v}</button>`).join('');
   const list = matches.filter(m => mf === 'all' || m.status === mf).sort((a, b) => (a.status === 'open' ? -1 : 0) - (b.status === 'open' ? -1 : 0) || a.when - b.when);
-  $('mT').innerHTML = `<tr><th>상태</th><th>활동</th><th>요청 학생</th><th>일시·장소</th><th>도우미</th><th></th></tr>` + list.map(m => `<tr><td><span class="status">${ST[m.status]}</span></td><td><b>${esc(m.cat)}</b><div>${esc(m.title)}</div><div class="note">${m.needs.map(esc).join(', ')}</div></td><td>${esc(m.by)}</td><td>${when(m.when)}<div class="note">${esc(PLACE_NAME[m.place])} · ${m.dur}분</div></td><td>${m.helper ? esc(hName(m.helper)) : '<span class="warn">미배정</span>'}</td><td>${m.status === 'open' ? `<button class="btn y sm" data-assign="${m.id}">AI 추천 배정</button>` : ''}</td></tr><tr hidden id="as-${m.id}"><td colspan="6"></td></tr>`).join('');
+  $('mT').innerHTML = `<tr><th>상태</th><th>활동</th><th>요청 학생</th><th>일시·장소</th><th>도우미</th><th></th></tr>` + list.map(m => `<tr><td><span class="status">${ST[m.status]}</span></td><td><b>${esc(m.cat)}</b>${m.sample ? ' <span class="status">예시</span>' : ''}<div>${esc(m.title)}</div><div class="note">${m.needs.map(esc).join(', ')}</div></td><td>${esc(m.by)}</td><td>${when(m.when)}<div class="note">${esc(PLACE_NAME[m.place])} · ${m.dur}분</div></td><td>${m.helper ? esc(hName(m.helper)) : '<span class="warn">미배정</span>'}</td><td>${m.status === 'open' ? `<button class="btn y sm" data-assign="${m.id}">AI 추천 배정</button>` : ''}</td></tr><tr hidden id="as-${m.id}"><td colspan="6"></td></tr>`).join('');
 }
 $('mf').onclick = e => { const b = e.target.closest('[data-mf]'); if (b) { mf = b.dataset.mf; renderMatch() } };
 $('mT').onclick = async e => {
@@ -92,7 +92,7 @@ function renderSup() {
 $('supL').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return; const card = b.closest('.mc'), s = supports.find(x => x.id === (b.dataset.st || b.dataset.polish));
   const read = () => { card.querySelectorAll('[data-f]').forEach(i => { if (i.dataset.f === 'reply') s.reply = i.value; else if (s.draft) s.draft[i.dataset.f] = i.value }) };
-  if (b.dataset.st) { read(); s.status = b.dataset.to; if (b.dataset.to === '발송 완료') { s.sent = Date.now(); if (!s.reply) s.reply = '승인되어 담당 교수님께 협조 요청을 보냈어요.' } DB.save('supports', supports); renderAll(); toast(b.dataset.to === '발송 완료' ? '시연판: 실제 메일 대신 발송 기록만 남겼어요' : `${b.dataset.to} 처리했어요`) }
+  if (b.dataset.st) { read(); s.status = b.dataset.to; if (b.dataset.to === '발송 완료') { s.sent = Date.now(); if (!s.reply) s.reply = '승인되어 담당 교수님께 협조 요청을 보냈어요.' } DB.save('supports', supports); renderAll(); toast(b.dataset.to === '발송 완료' ? '발송 처리했어요. 메일 연동 전이라 초안을 복사해 직접 보내 주세요' : `${b.dataset.to} 처리했어요`) }
   if (b.dataset.polish) {
     read(); b.disabled = true; b.textContent = '다듬는 중…';
     const { out } = await run({ input: `${s.type} 신청 초안 다듬기`, system: '너는 대학 장애학생지원센터 담당자를 돕는 문서 비서다. 신청서와 교수 협조 이메일을 공문 톤으로 다듬는다. 사실을 더하거나 빼지 않는다. 학생의 장애 정보는 필요한 최소한만 남긴다. 반드시 JSON 하나만 출력한다. {"form":"","subject":"","body":""}', user: `신청서:\n${s.draft.form}\n\n이메일 제목: ${s.draft.subject}\n이메일 본문:\n${s.draft.body}`, demo: () => ({ form: s.draft.form, subject: s.draft.subject.replace(/^\[.*?\]\s*/, '[장애학생지원센터] '), body: s.draft.body.replace(/^.*?께,/, (s.prof || '교수') + '님께,\n\n장애학생지원센터입니다.') }) });
@@ -172,5 +172,11 @@ onBus(ev => {
 setInterval(renderSOS, 30000);
 renderAll();
 const h0 = location.hash.slice(1); if (['dash', 'match', 'sup', 'cert', 'rep'].includes(h0)) tab(h0);
-AI.init().then(renderAll);
-loadCampus().then(() => map.fit());
+/* 관리자 암호: 서버의 ADMIN_CODE와 맞아야 화면을 연다. 설정되지 않았으면 열되 경고를 보여 준다 */
+async function gate(code) { const r = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'admin', code }) }); return r.json().catch(() => ({})) }
+function openAdmin(warn) { $('adminShell').hidden = false; $('gateWarn').hidden = !warn; if ($('gate').open) $('gate').close(); AI.init().then(renderAll); loadCampus().then(() => map.fit()) }
+(async () => {
+  try { const r = await gate(sessionStorage.getItem('bef.admin') || ''); if (r.ok) return openAdmin(r.open) } catch (e) { return openAdmin(true) }
+  $('gate').showModal(); $('gate').addEventListener('cancel', e => e.preventDefault());
+})();
+$('gateForm').onsubmit = async e => { e.preventDefault(); const code = $('gateCode').value; const r = await gate(code).catch(() => ({})); if (r.ok) { sessionStorage.setItem('bef.admin', code); openAdmin(false) } else $('gateNote').textContent = '암호가 맞지 않아요' };

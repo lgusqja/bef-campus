@@ -2,8 +2,10 @@
 const H = 3600e3, D = 24 * H, now = Date.now();
 const at = (dayOff, hm) => { const d = new Date(now + dayOff * D); const [h, m] = hm.split(':'); d.setHours(+h, +m, 0, 0); return d.getTime() };
 
-export const SEED_VERSION = 3;
-export const SEED = {
+/* 기본은 빈 상태로 시작한다. 아래 SAMPLE은 로그인 화면의 "둘러보기"를 눌렀을 때만 들어가고 화면에 '예시'로 표시된다 */
+export const SEED_VERSION = 4;
+export const SEED = { helpers: [], matches: [], supports: [], reports: [], sos: [], closures: [], posts: [], timetable: [] };
+export const SAMPLE = {
   helpers: [
     { id: 'h1', name: '김하늘', dept: '사회복지학과 3학년', skills: ['휠체어 이동 보조', '필기 도우미'], manner: 4.9, hours: 42, done: 18, rate: .95, verified: true, near: 'newEng' },
     { id: 'h2', name: '이도윤', dept: '컴퓨터공학과 2학년', skills: ['시각 안내', '대독·대필'], manner: 4.7, hours: 21, done: 9, rate: .9, verified: true, near: 'wonheung' },
