@@ -958,3 +958,7 @@ nav.side .nb.mute{background:var(--card);color:var(--mute)}
   .todo svg{display:none}
 }
 @media(max-width:860px){.afoot #gateWarn{font-size:0;gap:0;padding:0;width:36px;justify-content:center}}
+.report .kpis.rk{grid-template-columns:repeat(auto-fit,minmax(100px,1fr));margin:8px 0 4px}
+.report .kpis.rk div{box-shadow:none;background:var(--card);padding:14px 16px}.report .kpis.rk b{font-size:24px}
+.report pre.memo{background:var(--card);color:var(--ink);border-radius:var(--r-sm);padding:16px 20px;white-space:pre-wrap;font:15px/1.7 var(--font-sans)}
+@media print{.report .kpis.rk div{border:1px solid #ccc}}

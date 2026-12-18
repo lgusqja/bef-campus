@@ -274,14 +274,14 @@ $('genRep').onclick = async () => {
       }
     }
   });
-  $('repOut').innerHTML = `<div class="report printable"><div class="note" style="color:#555">베프캠퍼스 · 동국대학교 장애학생지원센터 · 작성 ${fmtDate(Date.now())}</div><h1 style="margin-top:8px">${esc(F.period)} 장애학생 지원 운영 리포트</h1>
+  $('repOut').innerHTML = `<div class="report printable"><div class="note">베프캠퍼스 · 동국대학교 장애학생지원센터 · 작성 ${fmtDate(Date.now())}</div><h1 style="margin-top:8px">${esc(F.period)} 장애학생 지원 운영 리포트</h1>
   <h2>AI 월간 핵심 요약</h2><p>${esc(out.summary)}</p>
-  <h2>지표</h2><table class="t"><tr><th>접근성 제보</th><th>해결률</th><th>공감</th><th>동행 완료</th><th>봉사시간</th><th>편의지원 신청</th><th>SOS</th></tr><tr><td>${F.reports.total}건</td><td>${F.reports.solveRate}%</td><td>${F.reports.likes}</td><td>${F.matching.done}건</td><td>${F.matching.hours}h</td><td>${F.support.total}건</td><td>${F.sos.total}건 (해결 ${F.sos.resolved})</td></tr></table>
-  <h2>개선 우선순위</h2><ol>${(out.priorities || []).map(p => `<li><b>${esc(p.title)}</b>: ${esc(p.why)}<br>조치: ${esc(p.action)}</li>`).join('')}</ol>
+  <h2>지표</h2><div class="kpis rk">${[[F.reports.total + '건', '접근성 제보'], [F.reports.solveRate + '%', '해결률'], [F.reports.likes, '공감'], [F.matching.done + '건', '동행 완료'], [F.matching.hours + 'h', '봉사시간'], [F.support.total + '건', '편의지원 신청'], [`${F.sos.total}건`, `SOS (해결 ${F.sos.resolved})`]].map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('')}</div>
+  <h2>개선 우선순위</h2>${(out.priorities || []).length ? `<ol>${out.priorities.map(p => `<li><b>${esc(p.title)}</b>: ${esc(p.why)}<br>조치: ${esc(p.action)}</li>`).join('')}</ol>` : '<p>없음</p>'}
   <h2>미해결 고위험 제보</h2>${F.highRiskOpen.length ? `<ul>${F.highRiskOpen.map(r => `<li>${esc(r.building)} · ${esc(r.cat)} · ${esc(r.summary)} (${r.days}일째, 공감 ${r.likes})</li>`).join('')}</ul>` : '<p>없음</p>'}
   <h2>건물별 반복 이슈</h2><table class="t"><tr><th>건물</th><th>제보</th><th>미해결</th><th>공감</th><th>유형</th></tr>${F.buildings.map(b => `<tr><td>${esc(b.building)}</td><td>${b.reports}</td><td>${b.open}</td><td>${b.likes}</td><td>${b.cats.map(esc).join(', ')}</td></tr>`).join('')}</table>
   <h2>동행 매칭 운영</h2><p>${esc(out.matching_note)}</p>
-  <h2>시설팀 전달 문구</h2><pre style="background:#f3f3f3;color:#111">${esc(out.facility_request)}</pre></div>`;
+  <h2>시설팀 전달 문구</h2><pre class="memo">${esc(out.facility_request)}</pre></div>`;
   $('genRep').disabled = false; $('genRep').textContent = 'AI 월간 리포트 다시 만들기'; $('printRep').disabled = false; say('월간 리포트를 만들었어요.');
 };
 $('printRep').onclick = () => print();
