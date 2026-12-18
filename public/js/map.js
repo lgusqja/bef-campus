@@ -211,7 +211,7 @@ export function createMap(svg, opts = {}) {
     const sel = new Set(m.dest?.bid || []), camp = new Set(PLACES.flatMap(p => p.bid || []));
     const heatMax = m.heat ? Math.max(1, ...Object.values(m.heat)) : 0;
     const heatOf = b => { if (!m.heat) return 0; const p = PLACES.find(p => p.bid?.includes(b.id)); return p ? (m.heat[p.id] || 0) / heatMax : 0 };
-    const routeSvg = op => { if (!m.route || m.route.fail) return ''; const c = [m.route.start, ...m.route.path.map(id => OSM.pts[id]), m.route.end]; return `<g opacity="${op}"><polyline points="${pp(c)}" style="fill:none;stroke:#fff;stroke-width:${sw * 12};stroke-linecap:round;stroke-linejoin:round"/><polyline points="${pp(c)}" style="fill:none;stroke:var(--m-route);stroke-width:${sw * 7};stroke-linecap:round;stroke-linejoin:round"/></g>` };
+    const routeSvg = op => { if (!m.route || m.route.fail) return ''; const c = [m.route.start, ...m.route.path.map(id => OSM.pts[id]), m.route.end]; return `<g opacity="${op}"><polyline points="${pp(c)}" style="fill:none;stroke:var(--m-case);stroke-width:${sw * 11};stroke-linecap:round;stroke-linejoin:round"/><polyline points="${pp(c)}" style="fill:none;stroke:var(--m-route);stroke-width:${sw * 7};stroke-linecap:round;stroke-linejoin:round"/></g>` };
     const fillOf = b => { const on = sel.has(b.id), h = heatOf(b); return on ? 'var(--m-sel)' : h ? `rgba(196,22,28,${.18 + h * .62})` : camp.has(b.id) ? 'var(--m-bld)' : 'var(--m-bld2)' };
     const roofZ = {};
     if (!m.d3) for (const b of OSM.buildings) {
