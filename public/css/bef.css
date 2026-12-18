@@ -919,3 +919,43 @@ nav.side .nb.mute{background:var(--card);color:var(--mute)}
 .tg[aria-pressed=true]{background:var(--red);color:#fff}
 .tgx{min-height:40px;display:inline-flex;align-items:center;padding:0 12px;font-size:13px;color:var(--mute);opacity:.7}
 @media(max-width:720px){.tgs{justify-content:flex-start;padding-left:40px}}
+/* 역할 C: 관리자 틀을 학생 앱처럼. 위 막대 없이 왼쪽 레일(로고·메뉴·상태)과 본문 한 단 */
+.shell:has(.arail){max-width:none;padding:0;gap:0;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
+.arail{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:24px;padding:24px 16px;background:var(--surface);border-right:1px solid var(--line);overflow-y:auto}
+.arail .logo{padding:0 8px}
+.arail .logo small{display:block}
+.arail nav.side{position:static;flex:1;align-content:start}
+.arail nav.side button{min-height:48px;font-size:16px}
+.arail nav.side button[aria-selected=true]{background:var(--brand);color:var(--brand-ink)}
+.arail nav.side button[aria-selected=true] .nb{background:var(--brand-ink);color:var(--brand)}
+.afoot{display:grid;gap:8px}
+.afoot .st{justify-content:flex-start}
+.afoot .btn{width:100%}
+.shell:has(.arail)>main{width:100%;max-width:1120px;margin:0 auto;padding:40px 32px 64px}
+@media(max-width:860px){
+  .shell:has(.arail){grid-template-columns:minmax(0,1fr)}
+  .arail{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:16px 16px 12px;gap:12px}
+  .arail .logo small{display:none}
+  .arail nav.side{display:flex;overflow-x:auto;gap:6px;scrollbar-width:none}
+  .arail nav.side button{white-space:nowrap;background:var(--card);min-height:44px;padding:8px 14px;font-size:15px}
+  .arail nav.side button svg{display:none}
+  .afoot{display:flex;flex-wrap:wrap;gap:6px}.afoot .btn{width:auto}
+  .shell:has(.arail)>main{padding:20px 16px 60px}
+}
+@media print{.arail{display:none}.shell:has(.arail){display:block}}
+.arail .logo{white-space:nowrap}.arail .logo>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.arail .logo small{overflow:hidden;text-overflow:ellipsis}
+.afoot .st{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+@media(max-width:860px){
+  .arail{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+  .arail nav.side{grid-column:1/-1;grid-row:2}
+  .arail nav.side button{flex:none}
+  .arail nav.side button>span:first-of-type{flex:none}
+  .afoot{grid-column:2;grid-row:1;flex-wrap:nowrap}
+  .afoot #aiStat{display:none}
+  .afoot .st,.afoot .btn{min-height:36px;padding:6px 12px;font-size:13px}
+  .todo{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
+  .todo>a,.todo>button{flex-direction:column;align-items:flex-start;gap:0;padding:10px 14px;font-size:13px}
+  .todo svg{display:none}
+}
+@media(max-width:860px){.afoot #gateWarn{font-size:0;gap:0;padding:0;width:36px;justify-content:center}}

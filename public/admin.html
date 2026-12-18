@@ -13,14 +13,9 @@
 
 </head>
 <body>
-<header class="top"><div class="hin">
-  <a class="logo" href="/admin.html"><span class="mk" aria-hidden="true"><svg viewBox="0 0 80 80" fill="#fff"><circle cx="17" cy="62" r="5.5"/><circle cx="31" cy="48" r="5.5"/><circle cx="45" cy="34" r="5.5"/><circle cx="28" cy="69" r="5.5" fill-opacity=".6"/><circle cx="42" cy="55" r="5.5" fill-opacity=".6"/><circle cx="56" cy="41" r="5.5" fill-opacity=".6"/><circle cx="64" cy="20" r="8.5"/></svg></span><span>베프캠퍼스 관리자<small>동국대학교 장애학생지원센터</small></span></a>
-  <div class="sp"></div>
-  <span class="st demo" id="gateWarn" hidden title="ADMIN_CODE 환경변수가 없어요">암호 미설정</span>
-  <span class="st" id="aiStat">AI 확인 중</span>
-  <a class="pill" href="/" style="text-decoration:none;display:inline-flex;align-items:center">학생 앱 열기</a>
-</div></header>
 <div class="shell" id="adminShell" hidden>
+<aside class="arail">
+  <a class="logo" href="/admin.html"><span class="mk" aria-hidden="true"><svg viewBox="0 0 80 80" fill="#fff"><circle cx="17" cy="62" r="5.5"/><circle cx="31" cy="48" r="5.5"/><circle cx="45" cy="34" r="5.5"/><circle cx="28" cy="69" r="5.5" fill-opacity=".6"/><circle cx="42" cy="55" r="5.5" fill-opacity=".6"/><circle cx="56" cy="41" r="5.5" fill-opacity=".6"/><circle cx="64" cy="20" r="8.5"/></svg></span><span>베프캠퍼스<small>관리자 · 장애학생지원센터</small></span></a>
 <nav class="side" role="tablist" aria-label="관리 메뉴">
   <button role="tab" data-v="dash" aria-selected="true" aria-keyshortcuts="1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>대시보드</span><span class="nb" id="nb-dash" hidden></span></button>
   <button role="tab" data-v="bld" aria-selected="false" aria-keyshortcuts="2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M2 21h20M8 7h4M8 11h4M8 15h4"/></svg><span>건물 상태</span><span class="nb mute" id="nb-bld" hidden></span></button>
@@ -29,13 +24,19 @@
   <button role="tab" data-v="cert" aria-selected="false" aria-keyshortcuts="5"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="m9 9 2 2 4-4M8.5 14 7 21l5-3 5 3-1.5-7"/></svg><span>활동 승인</span><span class="nb" id="nb-cert" hidden></span></button>
   <button role="tab" data-v="rep" aria-selected="false" aria-keyshortcuts="6"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>월간 리포트</span></button>
 </nav>
+  <div class="afoot">
+    <span class="st demo" id="gateWarn" hidden title="ADMIN_CODE 환경변수가 없어요">암호 미설정</span>
+    <span class="st" id="aiStat">AI 확인 중</span>
+    <a class="btn alt sm" href="/">학생 앱</a>
+  </div>
+</aside>
 <main id="main">
   <div id="sosBox"></div>
   <section class="view on" id="v-dash"><h1>오늘의 캠퍼스</h1>
     <div class="todo" id="todo"></div>
     <div class="kpis" id="kpis"></div>
     <div class="grid2 dgrid" id="dashGrid">
-      <div class="panel"><h2>반복 제보가 몰린 건물</h2><div class="mapbox"><svg id="map" role="img" aria-label="캠퍼스 제보 분포 지도"></svg><div class="zm"><button id="zIn" aria-label="확대">+</button><button id="zOut" aria-label="축소">−</button><button id="zFit" style="font-size:13px">전체</button></div></div></div>
+      <div class="panel"><h2>캠퍼스 지도</h2><div class="mapbox dway-box"><iframe class="dway-frame" id="dioFrame" title="동국대 3D 캠퍼스 지도" allow="fullscreen"></iframe><svg id="map" aria-hidden="true"></svg><div class="zm" hidden><button id="zIn" tabindex="-1">+</button><button id="zOut" tabindex="-1">−</button><button id="zFit" tabindex="-1">전체</button></div></div></div>
       <div><h2>시설 개선 우선순위</h2><div class="list" id="hot" style="margin-top:0"></div></div>
     </div>
     <h2 id="repH">미해결 제보</h2><div class="plist" id="repT"></div>

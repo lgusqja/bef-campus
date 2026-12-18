@@ -45,11 +45,11 @@ function renderDash() {
   const week = Date.now() - 7 * 864e5, open = reports.filter(r => r.open);
   const resp = matches.filter(m => m.log?.length).map(m => m.log[0].t - m.created).filter(x => x > 0);
   const avgH = resp.length ? resp.reduce((a, b) => a + b, 0) / resp.length / 36e5 : 0;
-  const k = [[reports.filter(r => r.t > week).length, '신규 제보', '최근 7일'], [reports.reduce((a, r) => a + (r.likes || 0), 0), '총 공감', '학생 체감도'], [avgH ? avgH.toFixed(1) + 'h' : '-', '평균 매칭 응답', '요청→매칭'], [open.length, '미해결 제보', `통행 불가 ${open.filter(r => r.sev >= 3).length}건`]];
+  const k = [[reports.filter(r => r.t > week).length, '7일 신규 제보'], [reports.reduce((a, r) => a + (r.likes || 0), 0), '총 공감'], [avgH ? avgH.toFixed(1) + 'h' : '-', '평균 매칭 응답'], [open.length, '미해결 제보']];
   const nOpen = matches.filter(m => m.status === 'open').length, nSup = supports.filter(s => s.status === '접수' || s.status === '검토 중').length, nCert = matches.filter(m => m.status === 'done' && !approved(m)).length, nRisk = open.filter(r => r.sev >= 3).length;
-  const todo = [[nRisk, '통행 불가 제보', 'dash', 'r', 'repH'], [nOpen, '배정할 동행', 'match', '', '', 'open'], [nSup, '검토할 편의지원', 'sup', '', '', '', 'todo'], [nCert, '승인할 활동', 'cert']].filter(t => t[0]);
+  const todo = [[nRisk, '통행 불가 제보', 'dash', 'r', 'repH'], [nOpen, '배정할 동행', 'match', '', '', 'open'], [nSup, '검토할 지원', 'sup', '', '', '', 'todo'], [nCert, '승인할 활동', 'cert']].filter(t => t[0]);
   $('todo').innerHTML = todo.map(([n, t, v, c, anchor, f, sfv]) => anchor ? `<a class="${c}" href="#${anchor}" data-scroll="${anchor}" onclick="event.preventDefault();document.getElementById('${anchor}').scrollIntoView({behavior:'smooth'})"><b>${n}</b><span>${t}</span></a>` : `<button class="${c}" data-goto="${v}"${f ? ` data-mf="${f}"` : ''}${sfv ? ` data-sf="${sfv}"` : ''}><b>${n}</b><span>${t}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`).join('') || '<p class="todo-none">지금 처리할 일이 없어요</p>';
-  $('kpis').innerHTML = k.map(([b, s, m]) => `<div><b>${b}</b><span>${s}</span><small>${m}</small></div>`).join('');
+  $('kpis').innerHTML = k.map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('');
   const h = heat(), max = Math.max(1, ...Object.values(h));
   $('dashGrid').classList.toggle('solo', !open.length);
   $('hot').innerHTML = Object.entries(h).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([p, v], i) => { const rs = open.filter(r => r.place === p); return `<div class="card"><div class="row"><b style="font-size:20px">${i + 1}</b><b style="flex:1">${esc(PLACE_NAME[p])}</b><span class="note">제보 ${rs.length} · 공감 ${rs.reduce((a, r) => a + (r.likes || 0), 0)}</span></div><div class="bar" style="margin:8px 0"><i style="width:${v / max * 100}%"></i></div><div class="note">${rs.map(r => esc(r.cat)).join(', ')}</div></div>` }).join('') || '<div class="empty">미해결 제보 없음</div>';
@@ -311,6 +311,10 @@ renderAll();
 const h0 = location.hash.slice(1); if (VIEWS.includes(h0)) tab(h0);
 /* 관리자 암호: 서버의 ADMIN_CODE와 맞아야 화면을 연다. 설정되지 않았으면 열되 경고를 보여 준다 */
 async function gate(code) { const r = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'admin', code }) }); return r.json().catch(() => ({})) }
+/* 대시보드 지도는 학생 앱 길 찾기와 같은 팀 디오라마(/3d/diorama.html). 3D 장면은 화면에 보일 때 크기를 재므로 보일 때 한 번만 불러온다.
+   통제·제보 계산(buildBlocks)은 숨긴 SVG 지도 객체로 계속 한다 */
+function loadDio() { const f = $('dioFrame'); if (!f.src && f.clientWidth > 0) f.src = '/3d/diorama.html?embed=1' }
+new ResizeObserver(loadDio).observe($('dioFrame'));
 function openAdmin(warn) { $('adminShell').hidden = false; $('gateWarn').hidden = !warn; if ($('gate').open) $('gate').close(); AI.init().then(renderAll); loadCampus().then(() => map.fit()) }
 (async () => {
   try { const r = await gate(sessionStorage.getItem('bef.admin') || ''); if (r.ok) return openAdmin(r.open) } catch (e) { return openAdmin(true) }
