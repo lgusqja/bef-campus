@@ -1032,17 +1032,28 @@ function matchCard(m, opts = {}) {
   ${opts.flow || mine ? flowHTML(m.status) : ''}${m.start ? `<div class="note">시작 ${new Date(m.start.t).toTimeString().slice(0, 5)}${m.start.d != null ? ` · 약속 장소에서 ${m.start.d}m` : ''}${m.end ? ` · 종료 ${new Date(m.end.t).toTimeString().slice(0, 5)} · 기록 ${m.hours}시간` : ''}</div>` : ''}${h ? `<div class="meta">동행: <b>${esc(h.name)}</b> (${esc(h.dept)}) ${trust(h)}</div>` : ''}
   <div class="row">${act}</div><div class="recbox"></div></article>`;
 }
+/* 게시판처럼 제목과 상태만 보이고, 누르면 세부 내용(matchCard)이 펼쳐진다 */
+const mOpen = new Set();
+const M_STATE = m => m.status === 'open' ? ['대기중', '검토'] : m.status === 'done' ? ['처리 완료', '승인'] : ['진행 중', ''];
+function matchRow(m, opts) {
+  const [lab, cls] = M_STATE(m), mine = !m.sample && (m.by === user?.name || (m.helper && m.helper === user?.hid));
+  return `<details class="brd${mine ? ' mine' : ''}" data-mid="${m.id}"${mOpen.has(m.id) ? ' open' : ''}><summary><span class="status ${cls}">${lab}</span><b>${esc(m.title)}</b>${IC.chev}</summary>${matchCard(m, opts)}</details>`;
+}
+$('v-match').addEventListener('toggle', e => { const d = e.target.closest?.('details.brd'); if (d) mOpen[d.open ? 'add' : 'delete'](d.dataset.mid) }, true);
 function renderMatch() {
   $('mxNew').textContent = isHelper(user) ? '내 도움 설정' : '도움 요청'; $('mDlgH').textContent = $('mxNew').textContent;
-  const cats = ['전체', ...CATS_M.filter(c => matches.some(m => m.cat === c && m.status === 'open'))];
+  const cats = ['전체', ...CATS_M.filter(c => matches.some(m => m.cat === c))];
   $('mFilter').innerHTML = cats.map(c => `<button class="chip" data-mf="${c}" aria-pressed="${c === mFilt}">${c}</button>`).join('');
-  let open = matches.filter(m => m.status === 'open' && (mFilt === '전체' || m.cat === mFilt));
+  const inCat = m => mFilt === '전체' || m.cat === mFilt;
+  let open = matches.filter(m => m.status === 'open' && inCat(m));
   if (isHelper(user)) { const me = meHelper() || helpers[0]; open = open.sort((a, b) => score(me, b).score - score(me, a).score) } else open.sort((a, b) => a.when - b.when);
-  $('mList').innerHTML = open.map(m => matchCard(m)).join('') || emptyHTML('heart', '열린 요청이 없어요', isHelper(user) ? '' : '<button class="btn sm" data-act="newhelp">도움 요청</button>');
+  /* 대기중을 위에, 그 아래로 진행 중, 처리 완료 순서 */
+  const rest = matches.filter(m => m.status !== 'open' && inCat(m)).sort((a, b) => (a.status === 'done') - (b.status === 'done') || b.created - a.created);
+  $('mList').innerHTML = [...open, ...rest].map(m => matchRow(m)).join('') || emptyHTML('heart', '올라온 요청이 없어요', isHelper(user) ? '' : '<button class="btn sm" data-act="newhelp">도움 요청</button>');
   const mine = matches.filter(m => user
     ? !m.sample && (m.by === user.name || (user.hid && m.helper === user.hid))
     : m.sample && !['open','done'].includes(m.status)).sort((a,b)=>b.created-a.created);
-  $('mMine').innerHTML = mine.map(m => matchCard(m, { flow: true })).join('') || emptyHTML('heart', '진행 중인 도움이 없어요');
+  $('mMine').innerHTML = mine.map(m => matchRow(m, { flow: true })).join('') || emptyHTML('heart', '진행 중인 도움이 없어요');
   if (isHelper(user)) {
     $('mForm').innerHTML = `<fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:8px">제공 가능한 도움</legend><div class="checks">${SKILLS.map(s => `<label><input type="checkbox" value="${s}" ${(meHelper()?.skills || []).includes(s) ? 'checked' : ''}>${s}</label>`).join('')}</div></fieldset><label>주로 있는 건물<select id="hNear">${placeOptions(meHelper()?.near || 'newEng')}</select></label><label>가능한 시간<input type="text" id="hTime" value="${esc(meHelper()?.time || '월·수 13:00~15:00, 금 오후')}"></label><button class="btn y">등록하기</button>`;
   }
