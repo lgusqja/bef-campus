@@ -106,7 +106,7 @@ export function mountWay({ box, onFrom } = {}) {
     panel.classList.toggle('has-route', s.route);
     const chips = s.chips.map(c => `<span class="${c.warn ? 'warn' : c.stair ? 'stair' : ''}">${esc(c.text)}</span>`).join('');
     $('.dway-res').innerHTML = s.route
-      ? `<div class="dway-time"><b>${esc(s.time)}</b><span>${esc(s.line)}</span></div><div class="dway-chips">${chips}</div>`
+      ? (s.live ? `<div class="dway-live${s.live.arrived ? ' done' : ''}"><b>${s.live.arrived ? '도착' : '남은 ' + esc(s.live.left)}</b><span>${esc(s.live.next)}</span></div>` : '') + `<div class="dway-time"><b>${esc(s.time)}</b><span>${esc(s.line)}</span></div><div class="dway-chips">${chips}</div>`
       : s.status ? `<p class="dway-wait">${esc(s.status)}</p>` : '';
     $('.dway-tools').hidden = !s.route;
     const pv = $('[data-cmd=preview]');

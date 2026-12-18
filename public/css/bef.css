@@ -1083,3 +1083,9 @@ body:not(.guest) #repBtn{order:1}body:not(.guest) #pfOut{order:2}
 
 /* 역할 B(사용자 요청): 아래쪽 안내 글자 가운데 정렬 */
 footer{text-align:center}
+
+/* 역할 B: 내 위치로 걸을 때 남은 거리와 다음 안내 */
+.dway-live{display:flex;flex-direction:column;gap:2px;padding:12px 14px;margin-bottom:10px;border-radius:14px;background:var(--brand);color:var(--brand-ink)}
+.dway-live b{font-size:20px;font-weight:800;letter-spacing:-.01em}
+.dway-live span{font-size:14px;font-weight:600;opacity:.95}
+.dway-live.done{background:#17703d;color:#fff}
