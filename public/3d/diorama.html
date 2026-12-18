@@ -146,7 +146,15 @@ body.way-open #legend{display:none!important}
 @media(max-width:845px){.way-bar{height:51px;padding:0 10px 0 8px;gap:8px}.way-logo{width:34px;height:34px;border-radius:11px}.way-h{font-size:20px}.way-bar small{font-size:12px}}
 @media(max-width:665px){#way-body{max-height:calc(100dvh - 230px);padding:10px;gap:6px}.way-row{height:39px}}
 @media(max-height:510px){.way-bar{height:45px}#way-body{max-height:calc(100dvh - 80px)}}
-body.embed #way{display:none}
+/* Embedded in the BEF Campus page: its own panel takes over wayfinding, so keep
+   only the map controls here and dress them like that site's flat warm cards. */
+body.embed #way,body.embed .clock,body.embed #hide-ui,body.embed #info,body.embed #legend,
+body.embed .actions,body.embed nav,body.embed #routes{display:none!important}
+body.embed .glass{background:#fff;backdrop-filter:none;box-shadow:0 0 0 1px #f0e2d4,0 6px 16px -8px #35180d33}
+body.embed .icon{width:42px;height:42px}
+body.embed .side{gap:8px}
+body.embed #note{bottom:calc(var(--pad) + 4px);background:#16181d;color:#fff;box-shadow:0 10px 24px -10px #0008;border-radius:999px;font-weight:600}
+body.embed .scale{bottom:var(--pad)!important}
 </style></head><body>
 <canvas aria-label="드래그로 회전하고 휠로 확대하는 동국대학교 3D 디오라마"></canvas>
 <div id="ui">

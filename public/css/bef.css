@@ -766,31 +766,68 @@ a.link{font-size:13px;color:var(--mute);text-decoration:none}
 /* 역할 B: 길 찾기 지도를 디오라마(iframe)로 바꾸고, 길찾기 조작을 지도 바깥 패널(.dway)에 둔다 */
 .mapbox.dway-box{cursor:auto;touch-action:auto;background:var(--card)}
 .mapbox.dway-box>svg,.mapbox.dway-box>.zm{display:none}
-.dway-frame{display:block;width:100%;height:min(640px,68vh);border:0}
-body.on-assist .dway-frame{height:min(520px,58vh)}
+.dway-frame{display:block;width:100%;height:min(600px,64vh);border:0}
+body.on-assist .dway-frame{height:min(520px,56vh)}
 .ai .panel:has(.dway-box)>.legend,.ai .panel:has(.dway-box)>.mbar{display:none}
-.dway{display:grid;gap:12px;padding:16px 20px;border-top:1px solid var(--line)}
-.dway-modes{display:flex;gap:8px;flex-wrap:wrap}
-.dway-modes .chip{min-height:44px}
-.dway-here{justify-self:start;min-height:44px}
+.dway{display:grid;gap:16px;padding:16px 20px 20px}
+.dway svg{width:18px;height:18px;flex:none}
+.dway-key{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:13px;color:var(--mute);margin-top:-4px}
+.dway-key i{display:inline-block;width:16px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.dway-tip{display:inline-flex;align-items:center;gap:4px;margin-left:auto}
+.dway-tip svg{width:15px;height:15px;color:var(--brand-text)}
+.dway-modes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;background:var(--card);border-radius:var(--r-sm);padding:4px}
+.dway-modes button{border:0;background:none;color:var(--ink);border-radius:12px;min-height:56px;padding:6px 2px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:13px;font-weight:700;transition:background .15s var(--ease)}
+.dway-modes button:hover{background:var(--surface)}
+.dway-modes button[aria-checked=true]{background:var(--brand);color:var(--brand-ink)}
+.dway-modes svg{width:20px;height:20px}
+.dway-route{position:relative;display:grid;border-radius:var(--r-sm);box-shadow:inset 0 0 0 1px var(--line);padding:4px 60px 4px 14px}
+.dway-route::before{content:"";position:absolute;left:21px;top:30px;bottom:30px;border-left:2px dotted var(--line)}
+.dway-row{display:flex;align-items:center;gap:12px;min-height:56px}
+.dway-row+.dway-row{border-top:1px solid var(--line)}
+.dway-row .dot{flex:none;width:16px;height:16px;border-radius:50%;background:var(--surface);box-shadow:inset 0 0 0 4px var(--ink);position:relative}
+.dway-row.to .dot{box-shadow:inset 0 0 0 4px var(--brand)}
+.dway-row label{flex:1;min-width:0;display:grid;gap:0}
+.dway-row label span{font-size:12px;font-weight:600;color:var(--mute)}
+.dway-row select{border:0;background:none;box-shadow:none;padding:0 20px 0 0;min-height:28px;font-size:16px;font-weight:700;color:var(--ink);width:100%;text-overflow:ellipsis}
+.dway-row select:focus-visible{outline:2px solid var(--brand);outline-offset:4px;border-radius:4px}
+.dway-here{flex:none;display:inline-flex;align-items:center;gap:4px;border:0;border-radius:999px;background:var(--card);color:var(--ink);font-size:13px;font-weight:700;min-height:36px;padding:0 12px}
+.dway-here svg{width:15px;height:15px}
 .dway-here[aria-pressed=true]{background:var(--blue);color:var(--surface)}
-.dway-pair{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:end}
-.dway-pair label{display:grid;gap:4px;font-size:13px;color:var(--mute);font-weight:600}
-.dway-pair select{min-height:44px;font-size:15px;padding:8px 12px;width:100%}
-.dway-swap{min-width:44px;min-height:44px;padding:0}
-.dway-sum b{font-size:20px;color:var(--brand-text)}
-.dway-sum>span{color:var(--mute);margin-left:4px}
-.dway-sum .note{margin:0}
+.dway-swap{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:44px;height:44px;border:0;border-radius:50%;background:var(--card);color:var(--ink);display:grid;place-items:center}
+.dway-swap:hover{background:var(--line)}
+.dway-res:empty{display:none}
+.dway-time{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.dway-time b{font-size:26px;font-weight:800;letter-spacing:-.02em;color:var(--brand-text)}
+.dway-time span{font-size:15px;font-weight:600;color:var(--mute)}
 .dway-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-.dway-chip{font-size:13px;padding:4px 10px;border-radius:999px;background:var(--card);color:var(--ink)}
-.dway-chip.stair{background:var(--brand-soft);color:var(--warn)}
-.dway-chip.warn{background:var(--brand-soft);color:var(--red);font-weight:700}
-.dway-tools .btn{min-height:44px}
-.dway-tools [data-cmd=preview][aria-pressed=true],.dway-tools [data-cmd=speak][aria-pressed=true]{background:var(--ink);color:var(--surface)}
-.dway-detail summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
-.dway-steps{list-style:none;margin:0;padding:0;display:grid;gap:4px;max-height:320px;overflow:auto}
-.dway-steps button{width:100%;display:flex;gap:10px;align-items:flex-start;text-align:left;border:0;background:none;color:var(--ink);padding:8px;border-radius:var(--r-sm);font-size:15px;line-height:1.45;min-height:44px}
+.dway-chips:empty{display:none}
+.dway-chips span{font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--card);color:var(--ink)}
+.dway-chips span.stair{background:var(--brand-soft);color:var(--warn)}
+.dway-chips span.warn{background:var(--brand-soft);color:var(--red);font-weight:800}
+.dway-wait{margin:0;font-size:14px;color:var(--mute)}
+.dway-tools{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px}
+.dway-tools[hidden]{display:none}
+.dway-tools .btn{min-height:48px;gap:6px}
+.dway-tools .btn[hidden]{display:none}
+.dway-tools [aria-pressed=true]{background:var(--ink);color:var(--surface)}
+.dway-detail{border-top:1px solid var(--line);margin:0 -20px -20px;padding:0 20px}
+.dway-detail summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;min-height:52px;font-weight:700}
+.dway-detail summary::-webkit-details-marker{display:none}
+.dway-detail summary small{color:var(--mute);font-weight:600;font-size:13px}
+.dway-detail summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg) translateY(-3px);transition:transform .2s var(--ease)}
+.dway-detail[open] summary::after{transform:rotate(-135deg) translateY(-3px)}
+.dway-steps{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:2px;max-height:340px;overflow:auto}
+.dway-steps button{width:100%;display:flex;gap:12px;align-items:flex-start;text-align:left;border:0;background:none;color:var(--ink);padding:10px 8px;border-radius:12px;font-size:15px;line-height:1.45;min-height:44px}
+.dway-steps button:hover{background:var(--card)}
 .dway-steps button b{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--card);font-size:13px}
+.dway-steps button.start b{background:var(--ink);color:var(--surface)}
+.dway-steps button.end b{background:var(--brand);color:var(--brand-ink)}
 .dway-steps button.stairs b{background:var(--brand-soft);color:var(--warn)}
 .dway-steps button[aria-current=step]{background:var(--brand-soft)}
-@media (max-width:560px){.dway-pair{grid-template-columns:minmax(0,1fr) auto}.dway-pair label:last-child{grid-column:1}}
+@media (max-width:560px){
+  .dway{padding:14px 16px 16px;gap:14px}
+  .dway-modes{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .dway-tip{margin-left:0;flex-basis:100%}
+  .dway-detail{margin:0 -16px -16px;padding:0 16px}
+  .dway-frame{height:min(480px,56vh)}
+}

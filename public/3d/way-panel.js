@@ -5,6 +5,22 @@
 import { esc } from '../js/core.js';
 
 const norm = s => String(s || '').replace(/\s+/g, '');
+const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  normal: svg('<circle cx="13" cy="4" r="2"/><path d="m9 21 2-6 3 2v4M7 12l3-4 4 1 3 3M10 8l-1 5"/>'),
+  wheel: svg('<circle cx="10" cy="4" r="2"/><path d="M10 7v6h6l2 6"/><path d="M8 10a6 6 0 1 0 7 8"/>'),
+  senior: svg('<circle cx="11" cy="4" r="2"/><path d="m8 21 2-6 3 2v4M8 12l2-4 3 1 2 4M17 11v10"/>'),
+  blind: svg('<circle cx="8" cy="4" r="2"/><path d="m6 21 2-6 3 2v4M5 12l3-4 4 2M12 10l8 11"/>'),
+  deaf: svg('<path d="M6 9a6 6 0 1 1 10 4.5c-1.5 1.2-2 2-2 3.5a3 3 0 0 1-6 0"/><path d="M10 9a2 2 0 1 1 3 1.7M3 3l18 18"/>'),
+  mind: svg('<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V6a3 3 0 0 0-3-2zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/>'),
+  here: svg('<path d="m3 11 18-8-8 18-2-8z"/>'),
+  swap: svg('<path d="M7 4v16M3 8l4-4 4 4M17 20V4M21 16l-4 4-4-4"/>'),
+  play: svg('<path d="M7 4v16l13-8z"/>'),
+  stop: svg('<rect x="6" y="6" width="12" height="12" rx="2"/>'),
+  speak: svg('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/>'),
+  clear: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+  map: svg('<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/>')
+};
 
 export function mountWay({ box, onFrom } = {}) {
   if (!box) return null;
@@ -24,22 +40,25 @@ export function mountWay({ box, onFrom } = {}) {
 
   const panel = document.createElement('div');
   panel.className = 'dway';
+  panel.setAttribute('role', 'region');
   panel.setAttribute('aria-label', '길찾기');
+  // 지도 선 색의 범례라 지도와 같은 색을 쓴다.
   panel.innerHTML = `
+    <div class="dway-key" aria-label="지도 범례"><span><i style="background:#1bce69"></i>도보</span><span><i style="background:#ffc400"></i>계단</span><span><i style="background:#00844b"></i>차도</span><span class="dway-tip">${ICON.map}장소 이름을 누르면 출발 → 도착</span></div>
     <div class="dway-modes" role="radiogroup" aria-label="이동 유형"></div>
-    <button type="button" class="btn alt sm dway-here" data-cmd="here" aria-pressed="false">내 위치에서 출발 (GPS)</button>
-    <div class="dway-pair">
-      <label><span>출발</span><select data-k="from" aria-label="출발지"></select></label>
-      <button type="button" class="btn alt sm dway-swap" data-cmd="swap" aria-label="출발지와 도착지 바꾸기">⇅</button>
-      <label><span>도착</span><select data-k="to" aria-label="도착지"></select></label>
+    <div class="dway-route">
+      <div class="dway-row from"><i class="dot" aria-hidden="true"></i><label><span>출발</span><select data-k="from"></select></label>
+        <button type="button" class="dway-here" data-cmd="here" aria-pressed="false" aria-label="내 위치에서 출발 (GPS)">${ICON.here}<span>내 위치</span></button></div>
+      <div class="dway-row to"><i class="dot" aria-hidden="true"></i><label><span>도착</span><select data-k="to"></select></label></div>
+      <button type="button" class="dway-swap" data-cmd="swap" aria-label="출발지와 도착지 바꾸기">${ICON.swap}</button>
     </div>
-    <div class="dway-sum" aria-live="polite"></div>
-    <div class="row dway-tools" hidden>
-      <button type="button" class="btn sm" data-cmd="preview" aria-pressed="false">미리보기</button>
-      <button type="button" class="btn alt sm" data-cmd="speak" aria-pressed="false">음성 안내</button>
-      <button type="button" class="btn alt sm" data-cmd="clear">지우기</button>
+    <div class="dway-res" aria-live="polite"></div>
+    <div class="dway-tools" hidden>
+      <button type="button" class="btn sm" data-cmd="preview" aria-pressed="false"></button>
+      <button type="button" class="btn alt sm" data-cmd="speak" aria-pressed="false">${ICON.speak}<span>음성 안내</span></button>
+      <button type="button" class="btn alt sm" data-cmd="clear">${ICON.clear}<span>지우기</span></button>
     </div>
-    <details class="dway-detail" hidden><summary>단계별 안내</summary><ol class="dway-steps"></ol></details>`;
+    <details class="dway-detail" hidden><summary><span>단계별 안내</span><small></small></summary><ol class="dway-steps"></ol></details>`;
   box.after(panel);
 
   const $ = s => panel.querySelector(s);
@@ -57,6 +76,15 @@ export function mountWay({ box, onFrom } = {}) {
     const k = e.target.dataset.k;
     if (k) send(k, e.target.value);
   });
+  // 모드 버튼은 화살표 키로도 고른다(radiogroup).
+  $('.dway-modes').addEventListener('keydown', e => {
+    const list = [...panel.querySelectorAll('[data-mode]')], i = list.indexOf(document.activeElement);
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (i < 0 || !step) return;
+    e.preventDefault();
+    const next = list[(i + step + list.length) % list.length];
+    next.focus(); next.click();
+  });
 
   function render(s) {
     state = s;
@@ -70,25 +98,28 @@ export function mountWay({ box, onFrom } = {}) {
           .filter(g => isFrom || g.names.every(([v]) => v !== '@me'))
           .map(g => `<optgroup label="${esc(g.group)}">${g.names.filter(([v]) => v).map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</optgroup>`).join('');
       }
-      $('.dway-modes').innerHTML = s.modes.map(m => `<button type="button" class="chip" role="radio" data-mode="${esc(m.id)}" title="${esc(m.title)}" aria-checked="false" aria-pressed="false">${esc(m.label)}</button>`).join('');
+      $('.dway-modes').innerHTML = s.modes.map(m => `<button type="button" role="radio" data-mode="${esc(m.id)}" title="${esc(m.title)}" aria-checked="false" tabindex="-1">${ICON[m.id] || ''}<span>${esc(m.label)}</span></button>`).join('');
     }
     $('[data-k=from]').value = s.from;
     $('[data-k=to]').value = s.to;
     for (const b of panel.querySelectorAll('[data-mode]')) {
       const on = b.dataset.mode === s.mode;
-      b.setAttribute('aria-checked', on); b.setAttribute('aria-pressed', on);
+      b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1;
     }
     $('.dway-here').setAttribute('aria-pressed', s.here);
-    const chips = s.chips.map(c => `<span class="dway-chip${c.warn ? ' warn' : ''}${c.stair ? ' stair' : ''}">${esc(c.text)}</span>`).join('');
-    $('.dway-sum').innerHTML = s.route
-      ? `<b>${esc(s.time)}</b> <span>${esc(s.line)}</span><div class="dway-chips">${chips}</div>`
-      : `<p class="note">${esc(s.status || (s.from ? '지도에서 도착할 곳을 누르거나 목록에서 고르세요' : '지도에서 장소를 누르면 출발지, 한 번 더 누르면 도착지예요'))}</p>`;
+    panel.classList.toggle('has-route', s.route);
+    const chips = s.chips.map(c => `<span class="${c.warn ? 'warn' : c.stair ? 'stair' : ''}">${esc(c.text)}</span>`).join('');
+    $('.dway-res').innerHTML = s.route
+      ? `<div class="dway-time"><b>${esc(s.time)}</b><span>${esc(s.line)}</span></div><div class="dway-chips">${chips}</div>`
+      : s.status ? `<p class="dway-wait">${esc(s.status)}</p>` : '';
     $('.dway-tools').hidden = !s.route;
-    const [pv, sp] = [$('[data-cmd=preview]'), $('[data-cmd=speak]')];
-    pv.setAttribute('aria-pressed', s.preview); pv.textContent = s.preview ? '멈춤' : '미리보기';
+    const pv = $('[data-cmd=preview]');
+    pv.setAttribute('aria-pressed', s.preview);
+    pv.innerHTML = s.preview ? `${ICON.stop}<span>멈춤</span>` : `${ICON.play}<span>미리보기</span>`;
+    const sp = $('[data-cmd=speak]');
     sp.setAttribute('aria-pressed', s.speaking); sp.hidden = !s.canSpeak;
-    const detail = $('.dway-detail');
-    detail.hidden = !s.steps.length;
+    $('.dway-detail').hidden = !s.steps.length;
+    $('.dway-detail small').textContent = s.steps.length ? s.steps.length + '단계' : '';
     const sk = JSON.stringify(s.steps.map(t => [t.text, t.kind]));
     if (sk !== stepsKey) {
       stepsKey = sk;
