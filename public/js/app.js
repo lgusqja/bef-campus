@@ -59,12 +59,13 @@ function openLogin() {
   $('login').showModal();
 }
 const authPost = async body => { const r = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const d = await r.json().catch(() => ({})); return { ok: r.ok, ...d } };
+let lgToken = '';
 const lgNote = (t, bad) => { $('lgCodeNote').textContent = t; $('lgCodeNote').className = 'note' + (bad ? ' warn' : '') };
 $('lgSend').onclick = async () => {
   const email = $('lgEmail').value.trim(); if (!email) return lgNote('학교 이메일을 먼저 적어 주세요', true);
   $('lgSend').disabled = true; lgNote('인증 코드를 보내는 중…');
   try {
-    const r = await authPost({ action: 'send', email });
+    const r = await authPost({ action: 'send', email }); if (r.token) lgToken = r.token;
     if (!r.ok) lgNote(r.error || '인증 코드를 보내지 못했어요', true);
     else if (r.sent) lgNote('메일로 인증 코드를 보냈어요. 10분 안에 입력해 주세요');
     else { lgNote(`메일 발송이 아직 연결되지 않아 코드를 여기에 보여 드려요: ${r.code}`); }
@@ -74,7 +75,7 @@ $('lgSend').onclick = async () => {
 };
 $('loginForm').onsubmit = async e => {
   e.preventDefault(); const email = $('lgEmail').value.trim();
-  let r; try { r = await authPost({ action: 'verify', email, code: $('lgCode').value.trim() }) } catch (err) { return lgNote('서버에 연결하지 못했어요', true) }
+  let r; try { r = await authPost({ action: 'verify', email, code: $('lgCode').value.trim(), token: lgToken }) } catch (err) { return lgNote('서버에 연결하지 못했어요', true) }
   if (!r.ok) return lgNote(r.error || '인증 코드를 확인해 주세요', true);
   const role = document.querySelector('[name=role]:checked').value, picks = [...$('lgNeeds').querySelectorAll('input:checked')].map(i => i.value);
   user = { id: uid('u'), name: $('lgName').value.trim(), email, role, type: $('lgType').value, needs: role === 'student' ? picks : [], skills: role === 'helper' ? picks : [], verified: true, joined: Date.now() };
