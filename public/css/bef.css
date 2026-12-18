@@ -464,3 +464,14 @@ body:not(.vmode-on) .vtoggle{top:auto;right:auto;left:16px;bottom:88px;backgroun
 .x svg{width:18px;height:18px;display:block}
 body{word-break:keep-all;overflow-wrap:anywhere}
 .kpi b,.count,.erow .date,td{font-variant-numeric:tabular-nums}
+
+/* 길 찾기 입력: 입력창 안 오른쪽에 작은 마이크와 보내기 */
+.ask2{display:flex;align-items:center;gap:4px;background:var(--surface);border-radius:16px;box-shadow:var(--sh);padding:8px 8px 8px 20px;margin-bottom:8px}
+.ask2:focus-within{box-shadow:var(--sh),inset 0 0 0 2px var(--brand)}
+.ask2 input{flex:1;border:0;background:none;box-shadow:none;outline:0;font:inherit;font-size:16px;color:var(--ink);padding:0;min-height:44px}
+.ask2 .micb,.ask2 .sendb{flex:none;width:44px;height:44px;border:0;border-radius:12px;display:grid;place-items:center;cursor:pointer}
+.ask2 .micb{background:none;color:var(--ink)}.ask2 .micb:hover{background:var(--card)}
+.ask2 .micb.live{background:var(--red);color:#fff}
+.ask2 .sendb{background:var(--brand);color:var(--brand-ink)}
+.ask2 svg{width:22px;height:22px}
+#v-assist .heard{text-align:left;font-size:13px;min-height:0;margin:0 4px 12px}#v-assist .heard:empty{display:none}

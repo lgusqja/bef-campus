@@ -457,7 +457,7 @@ function micStart() {
 }
 let micStop = () => { };
 function micToggle() { if (listening) return micStop(); hush(); if (!manualStart) startGPS(true); micStart() }
-function afterReply(done) { if (convo) done.then(() => { if (convo && !listening && !document.querySelector('dialog[open]')) micStart() }) }
+function afterReply(done) { if (convo && vOn()) done.then(() => { if (convo && vOn() && !listening && !document.querySelector('dialog[open]')) micStart() }) }
 $('micBtn').onclick = micToggle; $('asstFab').onclick = micToggle;
 $('convoBtn').onclick = () => { setConvo(!convo); say(convo ? '연속 대화를 켰어요. 제 말이 끝나면 바로 다시 들어요. 끝내려면 그만이라고 말하세요.' : '연속 대화를 껐어요.').then(() => convo && micStart()) };
 setConvo(convo);

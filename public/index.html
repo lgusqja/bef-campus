@@ -53,13 +53,11 @@
 
 <section class="view" id="v-assist" aria-labelledby="h-assist">
   <h1 id="h-assist">어디로 갈까요?</h1>
-  <div class="mic">
-    <button class="mbtn" id="micBtn" aria-label="베프에게 말하기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
-    <div class="mlab" id="micLab">눌러서 말하기</div>
-    <div class="heard" id="heard" aria-live="polite"></div>
-    <button class="chip" id="convoBtn" aria-pressed="false">연속 대화 끔</button>
-  </div>
-  <form class="ask" id="askForm"><label class="sr" for="askIn">가고 싶은 곳이나 질문</label><input id="askIn" placeholder="어디로 갈까요?" autocomplete="off"><button class="btn">묻기</button></form>
+  <form class="ask2" id="askForm"><label class="sr" for="askIn">가고 싶은 곳이나 질문</label><input id="askIn" placeholder="어디로 갈까요?" autocomplete="off">
+    <button type="button" class="micb" id="micBtn" aria-label="베프에게 말하기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <button class="sendb" aria-label="보내기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></form>
+  <div class="heard" id="heard" aria-live="polite"></div>
+  <span class="sr" id="micLab"></span><button id="convoBtn" hidden aria-pressed="false"></button>
   <div class="row" id="chips"></div>
   <div class="chat" id="chat" aria-live="polite"></div>
 </section>
