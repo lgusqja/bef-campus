@@ -111,7 +111,7 @@
 <section class="view" id="v-profile" aria-labelledby="h-profile">
   <h1 id="h-profile" class="sr">내 활동</h1>
   <div id="pfBox"></div>
-  <div class="card setcard" style="margin-top:14px">
+  <div class="card setcard" style="margin-top:16px">
     <h3 style="margin:0">설정</h3>
     <div class="rowline"><label for="prof">이동 프로필</label><select id="prof"></select></div>
     <div class="rowline"><span><b>음성 안내</b></span><button class="chip" id="voiceBtn" aria-pressed="true">켜짐</button></div>
@@ -130,7 +130,7 @@
       <label for="startSel">출발</label><select id="startSel"></select>
       <button class="btn alt sm" id="dioBtn">3D 모형 보기</button>
     </div>
-    <div class="note" id="gpsNote" aria-live="polite" style="padding:0 16px 10px"></div>
+    <div class="note" id="gpsNote" aria-live="polite" style="padding:0 16px 12px"></div>
     <div class="layers" id="layers" hidden></div>
   </div>
   <div class="panel" id="facPanel" hidden><h2>건물 편의시설 <span>공공데이터포털</span></h2><div class="pipe" id="facList" style="max-height:300px;overflow:auto"></div></div>
@@ -149,13 +149,13 @@
 <button class="fab" id="sosBtn" aria-label="SOS 긴급 호출"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="M12 8v5M12 16v.5"/></svg>SOS</span></button>
 
 <dialog id="login"><form class="dbody" id="loginForm">
-  <div class="sheethead"><h2>회원가입 · 로그인</h2><button type="button" class="x" data-close aria-label="닫기">✕</button></div>
+  <div class="sheethead"><h2>회원가입 · 로그인</h2><button type="button" class="x" data-close aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <label>이름<input type="text" id="lgName" required autocomplete="name"></label>
   <label>이메일<input type="email" id="lgEmail" required placeholder="name@example.com" autocomplete="email"></label>
-  <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:6px">어떻게 참여하나요?</legend>
+  <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:8px">어떻게 참여하나요?</legend>
     <div class="checks"><label><input type="radio" name="role" value="student" checked>도움이 필요한 학생</label><label><input type="radio" name="role" value="helper">동행을 제공하는 학생</label></div></fieldset>
   <label id="lgTypeL">이동 프로필<select id="lgType"></select></label>
-  <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:6px" id="lgNeedsT">필요한 도움</legend><div class="checks" id="lgNeeds"></div></fieldset>
+  <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:8px" id="lgNeedsT">필요한 도움</legend><div class="checks" id="lgNeeds"></div></fieldset>
   <p class="note"><a href="/privacy" target="_blank" rel="noopener">개인정보와 이용 안내</a></p>
   <div class="row"><button class="btn y">시작하기</button></div>
 </form></dialog>
@@ -169,10 +169,10 @@
   <div class="row"><button class="btn alt" id="sosCancel" style="flex:1">취소</button><button class="btn red" id="sosNow" style="flex:1">지금 보내기</button><a class="btn red" href="tel:119" style="flex:1">119 전화</a></div>
 </div></dialog>
 
-<dialog class="wide" id="dio"><form method="dialog" style="padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+<dialog class="wide" id="dio"><form method="dialog" style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
   <div class="row" role="tablist" id="dioTabs"><button type="button" class="chip" data-d="diorama" aria-pressed="true">캠퍼스 디오라마</button><button type="button" class="chip" data-d="eye" aria-pressed="false">눈높이로 보기</button><button type="button" class="chip" data-d="terrain" aria-pressed="false">지형·경사</button><button type="button" class="chip" data-d="splat" aria-pressed="false">실내 3DGS</button></div>
   <button class="btn alt sm">닫기</button></form>
-  <p class="note" id="dioNote" style="margin:0 14px 8px"></p>
+  <p class="note" id="dioNote" style="margin:0 16px 8px"></p>
   <iframe id="dioFrame" title="동국대 3D 캠퍼스"></iframe></dialog>
 
 <dialog id="dlg"><form method="dialog" class="dbody" id="setForm">
@@ -186,24 +186,24 @@
 </form></dialog>
 
 <dialog id="certDlg" class="wide"><div class="dbody"><div id="certBox"></div><div class="row"><button class="btn" id="certPrint">인쇄 · PDF 저장</button><button class="btn alt" onclick="this.closest('dialog').close()">닫기</button></div></div></dialog>
-<dialog class="sheet" id="tgDlg" aria-labelledby="tgDlgH"><div class="dbody"><div class="sheethead"><h2 id="tgDlgH">행사 등록</h2><button class="x" data-close aria-label="닫기">✕</button></div>
+<dialog class="sheet" id="tgDlg" aria-labelledby="tgDlgH"><div class="dbody"><div class="sheethead"><h2 id="tgDlgH">행사 등록</h2><button class="x" data-close aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
 <form class="f" id="tgForm">
     <div class="grid2"><label>종류<select id="tgKind"></select></label><label>주최<input type="text" id="tgHost" required placeholder="예: 총학생회 축제기획단"></label></div>
     <label>행사 이름<input type="text" id="tgTitle" required placeholder="예: 가을 축제 메인 무대"></label>
     <div class="grid3"><label>건물<select id="tgPlace"></select></label><label>층·장소<input type="text" id="tgFloor" placeholder="예: 2층 소극장, 야외"></label><label>날짜와 시간<input type="datetime-local" id="tgWhen" required></label></div>
-    <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:6px">준비한 접근성 지원</legend><div class="checks" id="tgPrep"></div></fieldset>
+    <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:8px">준비한 접근성 지원</legend><div class="checks" id="tgPrep"></div></fieldset>
     <label>소개<textarea id="tgNote" placeholder="행사 내용"></textarea></label>
     <div id="tgPreview" class="preview" aria-live="polite"></div>
     <button class="btn">행사 등록</button>
   </form>
 </div></dialog>
-<dialog class="sheet" id="evDlg" aria-label="행사 상세"><div class="dbody"><div class="sheethead"><span></span><button class="x" data-close aria-label="닫기">✕</button></div><div id="evBox"></div></div></dialog>
-<dialog class="sheet" id="mDlg" aria-labelledby="mDlgH"><div class="dbody"><div class="sheethead"><h2 id="mDlgH">도움 요청</h2><button class="x" data-close aria-label="닫기">✕</button></div>
+<dialog class="sheet" id="evDlg" aria-label="행사 상세"><div class="dbody"><div class="sheethead"><span></span><button class="x" data-close aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div id="evBox"></div></div></dialog>
+<dialog class="sheet" id="mDlg" aria-labelledby="mDlgH"><div class="dbody"><div class="sheethead"><h2 id="mDlgH">도움 요청</h2><button class="x" data-close aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
 <form class="f" id="mForm">
       <div class="grid2"><label>활동 종류<select id="mCat"></select></label><label>장소<select id="mPlace"></select></label></div>
       <label>제목<input type="text" id="mTitle" required placeholder="예: 수업 끝나고 도서관까지 같이 가요"></label>
       <div class="grid2"><label>날짜와 시간<input type="datetime-local" id="mWhen" required></label><label>예상 시간(분)<input type="number" id="mDur" min="10" max="480" step="10" value="60"></label></div>
-      <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:6px">필요한 도움</legend><div class="checks" id="mNeeds"></div></fieldset>
+      <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:8px">필요한 도움</legend><div class="checks" id="mNeeds"></div></fieldset>
       <label>하고 싶은 말<textarea id="mNote" placeholder="도우미에게 알려 줄 점"></textarea></label>
       <button class="btn y">요청 올리기</button>
     </form>

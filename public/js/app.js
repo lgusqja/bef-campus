@@ -105,7 +105,8 @@ const todayTT = () => { const d = DAYS[new Date().getDay()]; const t = TT.filter
 const nextClass = () => { const n = nowHM(), t = todayTT(); const c = t.find(c => c.e > n); return c ? { ...c, when: c.t } : t[0] ? { ...t[0], when: '내일 ' + t[0].t } : null };
 /* 홈: 인사, 말하기 버튼, 지금 알아 둘 것 몇 줄, 큰 메뉴 카드. 피드는 두지 않는다 */
 function renderHome() {
-  $('h-home').innerHTML = user ? `${esc(user.name)}님,<br>${isHelper(user) ? '오늘 누구를 도와줄까요?' : '오늘 누구와 함께할까요?'}` : '오늘 캠퍼스,<br>누구와 함께할까요?';
+  { const nEv = meetups.filter(e => e.when > Date.now()).length, nOpen = matches.filter(m => m.status === 'open').length;   /* 인사말 대신 지금 캠퍼스에 있는 것을 제목으로 */
+    $('h-home').textContent = isHelper(user) ? (nOpen ? `도움을 기다리는 요청 ${nOpen}건` : '지금은 열린 요청이 없어요') : (nEv ? `다가오는 행사 ${nEv}개` : '오늘의 캠퍼스') }
   const tile = (act, icon, t, s, main) => `<button class="tile${main ? ' main' : ''}" data-act="${act}"><span class="ic">${IC[icon]}</span><b>${t}</b><small>${s}</small></button>`;
   const nOpen = matches.filter(m => m.status === 'open').length;
   $('homeCta').innerHTML = isHelper(user)
@@ -323,7 +324,7 @@ async function assist(q, box) {
   const { out, used } = await run({
     input: q, context: [
       ...(plan ? [{ t: '층 이동 방법 계산 (등록된 엘리베이터·실내 연결)', d: plan.text }] : []),
-      { t: `규정 검색 (BM25 · 문서 ${KB.length}건 중 상위 ${docs.length}건)`, html: docs.length ? `<ol style="margin:4px 0 0;padding-left:18px">${docs.map(d => `<li>${esc(d.title)} <span class="note">· ${esc(d.kind)} · 점수 ${d.score}</span></li>`).join('')}</ol>` : '관련 문서 없음' },
+      { t: `규정 검색 (BM25 · 문서 ${KB.length}건 중 상위 ${docs.length}건)`, html: docs.length ? `<ol style="margin:4px 0 0;padding-left:20px">${docs.map(d => `<li>${esc(d.title)} <span class="note">· ${esc(d.kind)} · 점수 ${d.score}</span></li>`).join('')}</ol>` : '관련 문서 없음' },
       { t: '함께 넣은 맥락', d: `최근 대화 ${HIST.length}턴, ${stu()}, 위치 ${whereNow()}, 시간표 ${todayTT().length}개, 건물 ${PLACES.length}곳${FAC.length ? ' + 공공데이터 편의시설' : ''}, 통제 ${blocks().length}곳, 열린 제보 ${openReps().length}건` }],
     system: SYS_ASSIST(), user: assistUser(q, docs, plan), demo: () => demoAssist(q, docs, plan)
   });
@@ -336,7 +337,7 @@ async function assist(q, box) {
   if (nav) h += `<div class="go"><b>${esc(p.name)}까지 길 안내</b>${(out.warnings || []).length ? `<ul>${out.warnings.map(w => `<li class="warn">${esc(w)}</li>`).join('')}</ul>` : ''}<div class="go-route"></div></div>`;
   if (sup) {
     const steps = (out.steps || []).filter(Boolean), cites = docs.filter(d => (out.cite || []).includes(d.id));
-    h += `${steps.length ? `<ol style="margin:8px 0 0;padding-left:20px">${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}${out.apply ? `<div class="row" style="margin-top:10px"><button class="btn y sm" data-apply-type="${esc(out.apply)}">${esc(out.apply)} 신청서 만들기</button></div>` : ''}<details class="src" open><summary>근거 문서 ${(cites.length ? cites : docs).length}건</summary><ol>${(cites.length ? cites : docs).map(d => `<li><b>${esc(d.title)}</b> · ${esc(d.src)}</li>`).join('')}</ol></details>`;
+    h += `${steps.length ? `<ol style="margin:8px 0 0;padding-left:20px">${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}${out.apply ? `<div class="row" style="margin-top:12px"><button class="btn y sm" data-apply-type="${esc(out.apply)}">${esc(out.apply)} 신청서 만들기</button></div>` : ''}<details class="src" open><summary>근거 문서 ${(cites.length ? cites : docs).length}건</summary><ol>${(cites.length ? cites : docs).map(d => `<li><b>${esc(d.title)}</b> · ${esc(d.src)}</li>`).join('')}</ol></details>`;
   }
   if (out.intent === 'match') h += `<div class="row" style="margin-top:8px"><button class="btn y sm" data-jump="match">도움 요청 쓰기</button></div>`;
   if (out.intent === 'together') h += `<div class="row" style="margin-top:8px"><button class="btn y sm" data-jump="together">함께하기 열기</button></div>`;
@@ -858,7 +859,7 @@ function renderMatch() {
   const mine = matches.filter(m => m.by === user?.name || (user?.hid && m.helper === user.hid)).sort((a, b) => b.created - a.created);
   $('mMine').innerHTML = mine.map(m => matchCard(m, { flow: true })).join('') || emptyHTML('heart', '진행 중인 도움이 없어요');
   if (isHelper(user)) {
-    $('mForm').innerHTML = `<fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:6px">제공 가능한 도움</legend><div class="checks">${SKILLS.map(s => `<label><input type="checkbox" value="${s}" ${(meHelper()?.skills || []).includes(s) ? 'checked' : ''}>${s}</label>`).join('')}</div></fieldset><label>주로 있는 건물<select id="hNear">${placeOptions(meHelper()?.near || 'newEng')}</select></label><label>가능한 시간<input type="text" id="hTime" value="${esc(meHelper()?.time || '월·수 13:00~15:00, 금 오후')}"></label><button class="btn y">등록하기</button>`;
+    $('mForm').innerHTML = `<fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:8px">제공 가능한 도움</legend><div class="checks">${SKILLS.map(s => `<label><input type="checkbox" value="${s}" ${(meHelper()?.skills || []).includes(s) ? 'checked' : ''}>${s}</label>`).join('')}</div></fieldset><label>주로 있는 건물<select id="hNear">${placeOptions(meHelper()?.near || 'newEng')}</select></label><label>가능한 시간<input type="text" id="hTime" value="${esc(meHelper()?.time || '월·수 13:00~15:00, 금 오후')}"></label><button class="btn y">등록하기</button>`;
   }
 }
 const fillForm = () => { if (isHelper(user)) return; $('mCat').innerHTML = CATS_M.map(c => `<option>${c}</option>`).join(''); $('mPlace').innerHTML = placeOptions('lib'); $('mNeeds').innerHTML = NEEDS.map(n => `<label><input type="checkbox" value="${n}" ${(user?.needs || []).includes(n) ? 'checked' : ''}>${n}</label>`).join(''); const d = new Date(Date.now() + 864e5); d.setHours(13, 0, 0, 0); $('mWhen').value = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16) };
@@ -953,7 +954,7 @@ $('supChat').addEventListener('click', e => {
 $('qa').onclick = e => { const b = e.target.closest('[data-apply-type]'); if (b) applyForm(b.dataset.applyType) };
 function renderSup() {
   const mine = supports.filter(s => s.student === user?.name);
-  $('supMine').innerHTML = mine.map(s => `<div class="mc"><div class="top"><span class="cat">${esc(s.type)}</span><span class="status ${esc(s.status.split(' ')[0])}">${esc(s.status)}</span><span class="note">${ago(s.t)}</span></div><b>${esc(s.course)}</b><div>${esc(s.detail)}</div>${s.reply ? `<div class="card" style="margin-top:6px"><b>센터 답변</b><div>${esc(s.reply)}</div></div>` : ''}</div>`).join('') || emptyHTML('doc', '신청 내역이 없어요');
+  $('supMine').innerHTML = mine.map(s => `<div class="mc"><div class="top"><span class="cat">${esc(s.type)}</span><span class="status ${esc(s.status.split(' ')[0])}">${esc(s.status)}</span><span class="note">${ago(s.t)}</span></div><b>${esc(s.course)}</b><div>${esc(s.detail)}</div>${s.reply ? `<div class="card" style="margin-top:8px"><b>센터 답변</b><div>${esc(s.reply)}</div></div>` : ''}</div>`).join('') || emptyHTML('doc', '신청 내역이 없어요');
 }
 
 /* ================= 프로필 ================= */
@@ -962,16 +963,16 @@ function renderProfile() {
   const h = meHelper(), mineM = matches.filter(m => m.by === user.name || (user.hid && m.helper === user.hid));
   const done = mineM.filter(m => m.status === 'done'), ok = done.filter(m => m.approved || m.cert), wait = mineM.filter(m => m.status === 'done' && !(m.approved || m.cert)).length + mineM.filter(m => m.status === 'ended').length;
   const hrs = ok.reduce((a, m) => a + (m.hours || 0), 0), myMeet = meetups.filter(m => m.members.includes(user.name));
-  $('pfBox').innerHTML = `<div class="pf"><div class="av">${esc(user.name[0])}</div><div><h2 style="margin:0">${esc(user.name)}</h2><div class="note">${esc(user.email)} · ${isHelper(user) ? '도움을 주는 학생' : '도움이 필요한 학생'} · ${prof().label}</div><div style="margin-top:6px"><span class="badge">✓ 이메일 인증</span>${h ? ` <span class="badge" style="border-color:var(--ink);color:var(--ink)">매너 ${h.manner.toFixed(1)}</span>` : ''}</div></div></div>
+  $('pfBox').innerHTML = `<div class="pf"><div class="av">${esc(user.name[0])}</div><div><h2 style="margin:0">${esc(user.name)}</h2><div class="note">${esc(user.email)} · ${isHelper(user) ? '도움을 주는 학생' : '도움이 필요한 학생'} · ${prof().label}</div><div style="margin-top:8px"><span class="badge">✓ 이메일 인증</span>${h ? ` <span class="badge" style="border-color:var(--ink);color:var(--ink)">매너 ${h.manner.toFixed(1)}</span>` : ''}</div></div></div>
   ${isHelper(user) ? `<div class="mile"><div><b>${hrs}</b><span>봉사시간</span></div><div><b>${ok.length}</b><span>마일리지 대상 활동</span></div><div><b>${wait}</b><span>승인 대기</span></div></div>
 ` : `<div class="kpi"><div><b>${done.length}</b><span>받은 도움</span></div><div><b>${myMeet.length}</b><span>함께 간 행사</span></div><div><b>${supports.filter(s => s.student === user.name).length}</b><span>편의지원 신청</span></div></div>`}
   <div class="grid2"><div class="card"><h3>${isHelper(user) ? '제공 가능한 역량' : '필요한 도움 (접근성 프로필)'}</h3><div class="checks" id="pfNeeds">${(isHelper(user) ? SKILLS : NEEDS).map(n => `<label><input type="checkbox" value="${n}" ${(isHelper(user) ? (h?.skills || user.skills) : user.needs || []).includes(n) ? 'checked' : ''}>${n}</label>`).join('')}</div>
-  ${isHelper(user) ? '' : `<label style="margin-top:10px">SOS 보호자 연락처<input type="text" id="pfGuard" value="${esc(user.guardian || '')}" placeholder="예: 010-0000-0000"></label>`}
-  <button class="btn sm" id="pfSave" style="margin-top:10px">저장</button></div>
-  <div class="card"><h3>${isHelper(user) ? '도운 활동과 확인서' : '받은 도움'}</h3>${done.map(m => `<div style="display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0"><div style="flex:1"><b>${esc(m.title)}</b><div class="note">${fmtDate(m.when)} · ${m.hours || 0}시간</div></div>${m.cert ? `<button class="btn alt sm" data-cert="${m.id}">확인서</button>` : '<span class="note">센터 승인 대기</span>'}</div>`).join('') || '<p class="note">아직 마친 활동이 없어요</p>'}<h3 style="margin-top:14px">가고 싶다고 한 행사</h3>${myMeet.map(m => `<div class="note" style="padding:4px 0">${esc(m.kind)} · ${esc(m.title)} · ${when(m.when)}</div>`).join('') || '<p class="note">아직 없어요</p>'}</div></div>
+  ${isHelper(user) ? '' : `<label style="margin-top:12px">SOS 보호자 연락처<input type="text" id="pfGuard" value="${esc(user.guardian || '')}" placeholder="예: 010-0000-0000"></label>`}
+  <button class="btn sm" id="pfSave" style="margin-top:12px">저장</button></div>
+  <div class="card"><h3>${isHelper(user) ? '도운 활동과 확인서' : '받은 도움'}</h3>${done.map(m => `<div style="display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0"><div style="flex:1"><b>${esc(m.title)}</b><div class="note">${fmtDate(m.when)} · ${m.hours || 0}시간</div></div>${m.cert ? `<button class="btn alt sm" data-cert="${m.id}">확인서</button>` : '<span class="note">센터 승인 대기</span>'}</div>`).join('') || '<p class="note">아직 마친 활동이 없어요</p>'}<h3 style="margin-top:16px">가고 싶다고 한 행사</h3>${myMeet.map(m => `<div class="note" style="padding:4px 0">${esc(m.kind)} · ${esc(m.title)} · ${when(m.when)}</div>`).join('') || '<p class="note">아직 없어요</p>'}</div></div>
   <div class="card" style="margin-top:12px"><h3>시간표</h3>
-  <div id="ttList">${TT.map((c, i) => `<div style="display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0"><b style="min-width:92px">${esc(c.d || '매일')} ${esc(c.t)}</b><span style="flex:1">${esc(c.c)} · ${esc(c.room)}</span><button class="btn alt sm" data-tt-del="${i}" aria-label="${esc(c.c)} 삭제">삭제</button></div>`).join('') || '<p class="note">등록한 수업이 없어요</p>'}</div>
-  <form class="f" id="ttForm" style="margin-top:10px"><div class="grid3"><label>요일<select name="d"><option>월</option><option>화</option><option>수</option><option>목</option><option>금</option><option>토</option></select></label><label>시작<input type="text" name="t" placeholder="09:00" pattern="[0-2]?[0-9]:[0-5][0-9]" required></label><label>끝<input type="text" name="e" placeholder="10:15" pattern="[0-2]?[0-9]:[0-5][0-9]" required></label></div>
+  <div id="ttList">${TT.map((c, i) => `<div style="display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0"><b style="min-width:92px">${esc(c.d || '매일')} ${esc(c.t)}</b><span style="flex:1">${esc(c.c)} · ${esc(c.room)}</span><button class="btn alt sm" data-tt-del="${i}" aria-label="${esc(c.c)} 삭제">삭제</button></div>`).join('') || '<p class="note">등록한 수업이 없어요</p>'}</div>
+  <form class="f" id="ttForm" style="margin-top:12px"><div class="grid3"><label>요일<select name="d"><option>월</option><option>화</option><option>수</option><option>목</option><option>금</option><option>토</option></select></label><label>시작<input type="text" name="t" placeholder="09:00" pattern="[0-2]?[0-9]:[0-5][0-9]" required></label><label>끝<input type="text" name="e" placeholder="10:15" pattern="[0-2]?[0-9]:[0-5][0-9]" required></label></div>
   <div class="grid3"><label>과목<input type="text" name="c" required></label><label>건물<select name="p">${placeOptions('newEng')}</select></label><label>호실<input type="text" name="room" placeholder="예: 3173호"></label></div><button class="btn sm">수업 추가</button></form></div>
   <div class="row" style="margin-top:16px"><button class="btn alt" id="pfSet">개발자 설정</button><button class="btn alt" id="pfOut">로그아웃</button></div>`;
   $('pfSave').onclick = () => { const v = [...$('pfNeeds').querySelectorAll('input:checked')].map(i => i.value); if (isHelper(user)) { user.skills = v; if (h) { h.skills = v; DB.save('helpers', helpers) } } else { user.needs = v; user.guardian = $('pfGuard').value } setUser(user); toast('저장했어요') };
