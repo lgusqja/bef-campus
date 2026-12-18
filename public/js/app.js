@@ -1,3 +1,7 @@
+import { voiceScreen } from './voice-screen.js';
+import { compact, routeRequest, usableFix, routeWarning, readStep, classText, voiceHelp } from './voice-guide.js';
+import { issue, compare } from './timetable.js';
+import { detectText } from './timetable-view.js';
 import { jobCommand } from './jobs.js';
 import { jobView } from './job-view.js';
 import { volunteerCommand } from './volunteers.js';
@@ -60,6 +64,7 @@ const groupOf = v => Object.keys(GROUPS).find(g => GROUPS[g].some(x => x[0] === 
 const volunteers = volunteerView(() => TT);
 const jobs = jobView();
 function tab(v, filters) {
+  if (document.body.classList.contains('vmode-on')) return;
   if (GROUPS[v]) v = GROUPS[v][0][0];
   const g = groupOf(v);
   if (v === 'timetable') schedule.render();
@@ -134,11 +139,26 @@ $('signinForm').onsubmit = e => {
   $('signin').close(); finishLogin();
 };
 function finishLogin() {
-  if(TT.length && store.get(ttKey(),null)===null && confirm('이 브라우저의 비회원 시간표를 내 계정으로 옮길까요?')) {
+  if(user.type !== 'blind' && TT.length && store.get(ttKey(),null)===null && confirm('이 브라우저의 비회원 시간표를 내 계정으로 옮길까요?')) {
     store.set(ttKey(),TT);
     if(store.get(ttKey(),null)) localStorage.removeItem('bef.timetable.guest');
   }
-  setUser(user); switchAccount(); voice.set(user.type !== 'deaf'); syncVoice(); $('login').close(); syncHeader(); renderAll(); syncV(); say(`${user.name}님, 베프캠퍼스에 오신 걸 환영해요.` + (user.type === 'blind' ? ' 누른 채로 말하고 손을 떼세요.' : '')) }
+  setUser(user);
+  switchAccount();
+  voice.set(user.type !== 'deaf');
+  syncVoice();
+  $('login').close();
+  renderAll();
+  syncV();
+  if (!screenVoice.active) say(`${user.name}님, 베프캠퍼스에 오신 걸 환영해요.`);
+  else if (TT.length === 0 && store.get('timetable.guest', []).length && store.get(ttKey(),null) === null) {
+    vConfirm('이 기기의 비회원 시간표를 내 계정으로 옮길까요?', () => {
+      if (!saveSchedule(store.get('timetable.guest', []))) return '저장에 실패했어요.';
+      localStorage.removeItem('bef.timetable.guest');
+      return '시간표를 옮겼어요. 목적지를 말해 주세요.';
+    });
+  }
+}
 
 /* ================= 홈 ================= */
 const ICON = {
@@ -149,16 +169,21 @@ const ICON = {
 };
 const todayTT = () => TT.filter(c => c.d === week[campusClock().day]).sort((a,b)=>a.t.localeCompare(b.t));
 const nextClass = () => upcoming(TT);
-const schedule = timetableView(()=>TT, rows=>{
+function saveSchedule(rows) {
   try { localStorage.setItem('bef.' + ttKey(),JSON.stringify(rows)) }
   catch { return false }
   TT=rows;
   renderHome();
   return true;
-}, c=>afterReply(classReply(c,true)));
+}
+const schedule = timetableView(()=>TT, saveSchedule, c=>afterReply(classReply(c,true)));
 // 도우미용 설정으로 교체된 폼을 계정 전환 시 원래의 도움 요청 양식으로 복원한다.
 const requestFormMarkup = $('mForm').innerHTML;
 function switchAccount() {
+  voicePreview = false;
+  screenVoice.show(false);
+  clearVoiceRoute();
+  VP = null;
   $('mDlg').close();
   $('mForm').innerHTML = requestFormMarkup;
   $('mRec').replaceChildren();
@@ -255,7 +280,7 @@ const blocks = () => buildBlocks(reports, closures);
 /* GPS 점은 지도에 그대로 표시하되(길에 붙이지 않는다), 건물 안이나 오차 범위 안에 건물이 있으면 그 건물에 있는 것으로 본다 */
 const gpsPlace = () => GPS ? buildingAt(GPS, Math.min(Math.max(gpsAcc, 10), 40)) : null;
 function startLL() { if (NAV.on && POS) return POS; const v = $('startSel').value; if (v === 'gps' && GPS) return gpsPlace()?.place.ll || GPS; return (PL[v] || PL.newEng)?.ll || null }
-const route = (dest, mode) => routeTo(dest, { start: startLL(), mode: mode || prof().mode, speed: prof().speed, clock: user?.type === 'blind', blocks: blocks() });
+const route = (dest, mode) => routeTo(dest, { start: startLL(), mode: mode || prof().mode, speed: vOn() ? PROFILES.blind.speed : prof().speed, clock: vOn() || user?.type === 'blind', blocks: blocks() });
 function refreshSelects() {
   $('repPlace').innerHTML = placeOptions($('repPlace').value || 'main');
   const sv = $('startSel').value || store.get('startB', 'newEng');
@@ -267,13 +292,14 @@ $('startSel').onchange = () => { navStop(); const v = $('startSel').value; manua
 /* 위치는 알아서 잡는다: 권한이 있으면 켜자마자, 없으면 처음 묻거나 마이크를 누를 때 한 번 요청한다.
    캠퍼스 안에서 잡히면 출발점을 자동으로 "현재 위치"로 바꾸고, 못 잡거나 캠퍼스 밖이면 고른 건물(또는 "여기 어디야")을 쓴다.
    사용자가 출발 건물을 직접 고르면 그 선택을 존중해 자동으로 덮어쓰지 않는다. */
-let manualStart = false, gpsAcc = 0;
+let manualStart = false, gpsAcc = 0, gpsAt = 0;
 const gpsNote = t => { const el = $('gpsNote'); if (el) el.textContent = t };
 function startGPS(quiet) {
   if (!navigator.geolocation) { if (!quiet) say('이 기기에서는 위치를 쓸 수 없어요.'); return gpsNote('이 기기는 위치를 지원하지 않아요') }
   if (gpsOn) return; gpsOn = true; gpsNote('위치 확인 중…');
   navigator.geolocation.watchPosition(p => {
     const ll = [p.coords.latitude, p.coords.longitude]; gpsAcc = Math.round(p.coords.accuracy || 0);
+    gpsAt = p.timestamp || Date.now();
     if (dist(ll, [37.558, 126.999]) < 1500) {
       GPS = ll; const bp = gpsPlace(), big = gpsAcc > 60;
       /* 오차가 60m를 넘으면(와이파이 위치 등) 출발점으로 쓰지 않는다. 좋아지면 그때 바꾼다 */
@@ -282,8 +308,8 @@ function startGPS(quiet) {
       if (using || !manualStart) { map.me = ll; map.meAcc = gpsAcc }
       gpsNote(big && !using ? `위치 오차가 약 ${gpsAcc}m로 커서 고른 건물을 출발점으로 써요. 와이파이 위치거나 실내일 수 있어요` : using ? `${bp ? bp.place.name + (bp.inside ? ' 안' : ' 바로 옆') + '으로 보고' : '현재 위치를'} 출발점으로 쓰고 있어요 (오차 약 ${gpsAcc}m)` : `위치 확인됨 (오차 약 ${gpsAcc}m)`);
       if (!NAV.sim) onPos(ll);
-    } else { if (!GPS) { gpsNote('지금은 캠퍼스 밖이라 고른 건물을 출발점으로 써요'); if ($('startSel').value === 'gps') { $('startSel').value = store.get('startB', 'newEng'); map.me = startLL(); map.draw() } if (!quiet) say('지금 위치가 캠퍼스 밖이라 고른 건물을 출발점으로 쓸게요.') } }
-  }, e => { gpsOn = false; gpsNote(e.code === 1 ? '위치 권한이 꺼져 있어요. 설정에서 위치 권한을 허용해 주세요' : '위치를 잡지 못해 고른 건물을 출발점으로 써요. 실내라면 "여기 어디야"로 맞출 수 있어요'); if ($('startSel').value === 'gps' && !GPS) { $('startSel').value = store.get('startB', 'newEng'); map.me = startLL(); map.draw() } if (!quiet) say('위치를 잡지 못해 고른 건물을 출발점으로 쓸게요.') }, { enableHighAccuracy: true, maximumAge: 5000 });
+    } else { gpsAt = 0; GPS = null; gpsNote('지금은 캠퍼스 밖이라 고른 건물을 출발점으로 써요'); if ($('startSel').value === 'gps') { $('startSel').value = store.get('startB', 'newEng'); map.me = startLL(); map.draw() } if (!quiet) say('지금 위치가 캠퍼스 밖이라 고른 건물을 출발점으로 쓸게요.') }
+  }, e => { gpsOn = false; gpsAt = 0; GPS = null; gpsNote(e.code === 1 ? '위치 권한이 꺼져 있어요. 설정에서 위치 권한을 허용해 주세요' : '위치를 잡지 못해 고른 건물을 출발점으로 써요. 실내라면 "여기 어디야"로 맞출 수 있어요'); if ($('startSel').value === 'gps' && !GPS) { $('startSel').value = store.get('startB', 'newEng'); map.me = startLL(); map.draw() } if (!quiet) say('위치를 잡지 못해 고른 건물을 출발점으로 쓸게요.') }, { enableHighAccuracy: true, maximumAge: 5000 });
 }
 function autoGPS() { if (gpsOn || !navigator.geolocation) return; if (navigator.permissions?.query) navigator.permissions.query({ name: 'geolocation' }).then(s => { if (s.state === 'granted') startGPS(true) }).catch(() => { }); }
 async function initMap() {
@@ -402,12 +428,11 @@ function spokenStep(s, R = ROUTE, i = R?.steps.indexOf(s)) {
 /* 위치를 잠깐(최대 2.5초) 기다려 GPS로 출발점을 잡는다. 시각장애 학생은 고른 건물보다 현재 위치를 먼저 쓴다 */
 async function gpsFix(ms = 2500) {
   if (!navigator.geolocation) return false;
-  if (vOn()) manualStart = false;
-  if (manualStart) return false;
+  if (manualStart && !vOn()) return false;
   startGPS(true);
   for (let t = 0; t < ms && gpsOn && !(GPS && gpsAcc <= 60); t += 200) await new Promise(r => setTimeout(r, 200));
   const ok = !!GPS && gpsAcc <= 60;
-  if (ok) $('startSel').value = 'gps';
+  if (ok && !manualStart) $('startSel').value = 'gps';
   return ok;
 }
 /* 가고 싶은 곳이 정해지면 "시작"을 기다리지 않고 바로 GPS로 따라가며 안내한다.
@@ -579,7 +604,7 @@ let POS = null;
 const navStat = t => { const el = routeCard?.querySelector('.navstat'); if (el) el.textContent = t };
 function navStart(card, sim, quiet) {
   if (!ROUTE || ROUTE.fail) return;
-  if(card?.dataset.classRoom && !sim) {
+  if(card?.dataset.classRoom && !sim && !vOn()) {
     startGPS(true);
     if(!GPS || gpsAcc>60) {
       const note='현재 위치를 확인하지 못했어요. 위치 권한을 확인하거나 미리 보기를 이용해 주세요.';
@@ -629,8 +654,8 @@ function nowStep(s) {
 }
 function navTalk(ll, left) {
   if (!NAV.on || !ROUTE || ROUTE.fail) return;
-  const busy = listening || speechSynthesis.speaking;
-  if (NAV.owe != null && !listening) { const i = NAV.owe; NAV.owe = null; if (i === stepIdx) return say(nowStep(ROUTE.steps[i])) }
+  const busy = listening || window.speechSynthesis?.speaking || screenVoice.busy;
+  if (NAV.owe != null && !busy) { const i = NAV.owe; NAV.owe = null; if (i === stepIdx) return say(nowStep(ROUTE.steps[i])) }
   if (!NAV.sim && gpsAcc > 40 && !NAV.accWarned && !busy) { NAV.accWarned = true; return say('위치 오차가 커서 안내가 늦을 수 있어요.') }
   const i = stepIdx + 1, next = ROUTE.steps[i]; if (!next) return;
   const d = dist(ll, next.at);
@@ -650,10 +675,14 @@ async function keepAwake(on) {
 }
 document.addEventListener('visibilitychange', () => { if (NAV.on && !NAV.sim && document.visibilityState === 'visible') keepAwake(true) });
 function onPos(ll) {
+  if (screenVoice.active && NAV.on) {
+    if (!usableFix(ll, gpsAcc, gpsAt)) return;
+    if (NAV.accWarned) { NAV.accWarned = false; POS = ll; return reroute('위치를 다시 찾았어요.') }
+  }
   POS = ll; map.me = ll; map.meAcc = NAV.sim ? 0 : gpsAcc;
   if (!NAV.on || !ROUTE || ROUTE.fail) return map.draw();
   const left = Math.round(dist(ll, ROUTE.end));
-  if (left < 12) { goStep(ROUTE.steps.length - 1, true); const name = ROUTE.dest.name; navStop(); say(`${name}에 도착했어요.${routeCard?.dataset.classRoom?' 수업 장소는 '+routeCard.dataset.classRoom+'입니다.':''}`); return }
+  if (left < 12 && (!screenVoice.active || gpsAcc <= 12)) { goStep(ROUTE.steps.length - 1, true); const name = ROUTE.dest.name; navStop(); say(`${name}에 도착했어요.${routeCard?.dataset.classRoom?' 수업 장소는 '+routeCard.dataset.classRoom+'입니다.':''}`); return }
   if (offRoute(ROUTE, ll) > 30) { if (++NAV.off >= 2) { NAV.off = 0; return reroute('길을 벗어나 다시 찾았어요.') } } else NAV.off = 0;
   /* 꺾는 곳 10m 안이면 다음 단계. 사용자가 말하는 중이면 단계만 넘기고 말은 끝난 뒤에 한다 */
   for (let i = ROUTE.steps.length - 2; i > stepIdx; i--) if (dist(ll, ROUTE.steps[i].at) < 10) { goStep(i, listening); NAV.owe = listening ? i : null; break }
@@ -662,7 +691,14 @@ function onPos(ll) {
 }
 function reroute(msg) {
   if (!ROUTE || ROUTE.fail) return; const was = NAV.on, sim = !!NAV.sim, card = routeCard;
-  const R = route(ROUTE.dest, ROUTE.mode); showRoute(R, card);
+  if (was && vOn() && !usableFix(GPS,gpsAcc,gpsAt)) return;
+  const R = route(ROUTE.dest, ROUTE.mode);
+  if (was && vOn() && R?.steps && dist(POS, R.steps[0].at) > 30) {
+    clearVoiceRoute();
+    return say('현재 위치에서 보행로 연결을 확인하기 어려워 안내를 중단했어요.');
+  }
+  if (screenVoice.active && routeWarning(R)) { clearVoiceRoute(); say(routeWarning(R)); return }
+  showRoute(R, card);
   if (was && R && !R.fail) { if (sim) simReset(); goStep(0, true) }
   say(was && R && !R.fail ? `${msg} ${spokenStep(R.steps[0], R, 0)}` : `${msg} ${spokenRoute(R)}`); toast(msg);
 }
@@ -672,6 +708,7 @@ function recheckRoute() {
   if (!ROUTE || ROUTE.fail) return map.draw();
   /* 걷는 중이면 출발점이 달라져 있으니, 새 경로가 기존 경로의 남은 부분과 같은지로 판단한다 */
   const R = route(ROUTE.dest, ROUTE.mode), same = R && !R.fail && R.path.slice(1).every(id => ROUTE.path.includes(id));
+  if (vOn() && routeWarning(R)) { clearVoiceRoute(); say(routeWarning(R)); return }
   if (R && !same) reroute(R.avoided?.length ? `통제 정보가 바뀌어 경로를 바꿨어요.` : '통제가 풀려 더 짧은 길로 바꿨어요.'); else map.draw();
 }
 $('chat').addEventListener('click', e => {
@@ -690,6 +727,7 @@ $('chat').addEventListener('click', e => {
 });
 ['다음 강의실까지 경로 안내해 줘', '공강에 할 봉사활동 찾아줘', '명진관 가는 길', '여기 어디야', '신공학관 5층 엘리베이터', '시험시간 연장 신청'].forEach(c => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = c; b.onclick = () => ask(c); $('chips').append(b) });
 function ask(q,box) {
+  if (screenVoice.active) return voiceCommand(q, () => screenVoice.active);
   const jobFilters = jobCommand(q || '');
   const filters = jobFilters || volunteerCommand(q || '');
   if (filters && !VP) {
@@ -699,7 +737,7 @@ function ask(q,box) {
       if ($('v-' + view).classList.contains('on')) return say(text);
     }));
   }
-  if (vAct(q)) return;
+
   if (classCommand(q) || !followUp(q)) return assist(q,box);
   addMsg(box || ($('v-support').classList.contains('on') ? 'supChat' : 'chat'), 'u', esc(q));
   if (convo && !NAV.on) afterReply(quiet());
@@ -748,11 +786,11 @@ $('convoBtn').onclick = () => { setConvo(!convo); say(convo ? '연속 대화를 
 setConvo(convo);
 
 /* ================= 음성만으로 쓰기 (시각장애 프로필) =================
-   시각장애로 가입한 학생에게는 화면 전체가 말하기 버튼이 된다. 한 번 누르면 듣고, 답을 읽은 뒤 다시 듣는다.
+   시각장애 계정은 로그인 직후, 비회원은 #voice 주소로 들어온다. 마이크를 누르면 듣고 답을 읽는다.
    도움 요청, 행사 듣고 신청, 내 요청 확인, 완료 확인, 취소, 제보, 편의지원 신청을 말로 하고, 바꾸는 일은 "네"라고 답해야 실행한다. */
-const vOn = () => user?.type === 'blind';
+const vOn = () => screenVoice.active;
 let VP = null;               // 말로 기다리는 것: confirm(실행 확인) | slot(빠진 내용 묻기) | events(행사 번호 고르기)
-const V_YES = /^(네|예|응|어$|그래|맞아|좋아|올려|해줘|보내|제출|확인)/, V_NO = /^(아니|아뇨|취소|안해|하지마|됐어|말고)/;
+const V_YES = /^(네|예|응|그래|맞아|좋아|올려|해줘|보내|제출|확인|맞습니다|네맞아요|네해주세요)$/, V_NO = /^(아니|아뇨|취소|안해|하지마|됐어|말고)/;
 const KNUM = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 열한: 11, 열두: 12 };
 const SUP_KEYS = [[/시험/, '시험시간 연장'], [/강의\s*자료|자료.*(미리|사전)/, '강의자료 사전 제공'], [/기기|대여|확대기/, '학습보조기기 대여'], [/속기|수어|통역/, '속기·수어통역 지원'], [/이동\s*지원|강의실\s*(변경|바꿔)/, '이동 지원']];
 function placeIn(q) {
@@ -761,6 +799,7 @@ function placeIn(q) {
   return p?.id || (al && ALIAS[al]) || null;
 }
 function parseWhen(q, base = new Date()) {
+  if (/^지금(바로)?$/.test(compact(q))) return +base;
   const tm = q.match(/(오전|오후|아침|저녁|밤|낮)?\s*(\d{1,2}|열한|열두|다섯|여섯|일곱|여덟|아홉|한|두|세|네|열)\s*시\s*(반|(\d{1,2})\s*분)?/); if (!tm) return null;
   const d = new Date(base); let h = isNaN(+tm[2]) ? KNUM[tm[2]] : +tm[2]; if (!(h >= 0 && h <= 24)) return null;
   if (tm[1] && /오후|저녁|밤|낮/.test(tm[1]) && h < 12) h += 12; else if (!tm[1] && h >= 1 && h <= 7) h += 12;   // 말로 "두 시"라고 하면 보통 낮이다
@@ -774,7 +813,7 @@ function parseWhen(q, base = new Date()) {
   return d.getTime();
 }
 const spokenWhen = t => { const d = new Date(t), h = d.getHours(), m = d.getMinutes(); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${DAYS[d.getDay()]}요일 ${h < 12 ? '오전' : '오후'} ${h % 12 || 12}시${m ? ` ${m}분` : ''}` };
-const vSay = text => { addMsg('chat', 'a', esc(text)); return say(text) };
+const vSay = text => screenVoice.active ? say(text) : Promise.resolve();
 /* 읽기와 제보 분류가 끝날 때까지 기다린다(그 뒤에 다시 듣기 시작) */
 const quiet = () => new Promise(res => { let n = 0; const t = setInterval(() => { if (++n > 90 || (n > 2 && !speechSynthesis.speaking && !$('repGo').disabled)) { clearInterval(t); res() } }, 300) });
 const vConfirm = (text, run) => { VP = { kind: 'confirm', run }; return vSay(text + ' 네 또는 아니오로 답해 주세요.') };
@@ -782,7 +821,7 @@ const vAsk = (slot, d, text) => { VP = { kind: 'slot', slot, d, tries: (VP?.slot
 
 /* 도움 요청: 말에서 언제·어디·무엇을 뽑고, 빠진 것은 되묻는다 */
 const V_CAT = q => /축제|공연|행사|특강|전시/.test(q) ? '행사 동행' : /읽어|낭독/.test(q) ? '자료 읽기' : /필기|대필|받아\s*적/.test(q) ? '대필·필기' : /시험/.test(q) ? '시험 응시 동행' : /도서관|책/.test(q) ? '도서관 이용' : /식당|밥|점심|저녁\s*먹|학식/.test(q) ? '식당 이용' : /수업|강의|이동/.test(q) ? '수업 이동' : '기타';
-async function vHelp(q) {
+async function vHelp(q,current) {
   const rule = { cat: V_CAT(q), place: placeIn(q), when: parseWhen(q), title: q.replace(/(해\s*줘|구해\s*줘|찾아\s*줘|올려\s*줘|요청해\s*줘)[.!?\s]*$/, '').trim().slice(0, 40) };
   const now = new Date();
   const { out } = await run({
@@ -791,6 +830,7 @@ async function vHelp(q) {
     user: `지금: ${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${DAYS[now.getDay()]}요일 ${now.toTimeString().slice(0, 5)}\n건물 id: ${PLACES.map(p => `${p.id}=${p.name}`).join(', ')}\n말: ${q}`,
     demo: () => ({ title: rule.title, cat: rule.cat, place: rule.place, when: null, dur: 60 })
   });
+  if (!current()) return;
   const aiWhen = out.when ? new Date(out.when).getTime() : NaN;
   const d = { cat: CATS_M.includes(out.cat) ? out.cat : rule.cat, title: String(out.title || rule.title).slice(0, 40), place: PL[out.place] ? out.place : rule.place, when: rule.when || (aiWhen > Date.now() ? aiWhen : null), dur: Math.min(240, Math.max(30, +out.dur || 60)) };
   return vHelpNext(d);
@@ -842,20 +882,21 @@ function vCancel() {
 function vReport(d) {
   if (!d.place) { const b = GPS && buildingAt(GPS, 15); d.place = b?.id && PL[b.id] ? b.id : null }
   if (!d.place) return vAsk('rplace', d, '어느 건물인가요?');
-  return vConfirm(`${PLACE_NAME[d.place]}. ${d.text}. 이 내용으로 제보할까요?`, () => { $('repPlace').value = d.place; $('repText').value = d.text; $('repForm').requestSubmit(); return '' });
+  return vConfirm(`${PLACE_NAME[d.place]}. ${d.text}. 이 내용으로 제보할까요?`, current => submitReport(d.text, d.place, null, current));
 }
 /* 편의지원 신청: 종류, 과목, 필요한 내용을 차례로 묻고 초안을 만들어 센터에 낸다 */
 function vSupNext(d) {
   if (!d.type) return vAsk('stype', d, `어떤 지원이 필요한가요? ${SUP_KEYS.map(k => k[1]).join(', ')} 가운데 말해 주세요.`);
   if (!d.course) return vAsk('course', d, '어느 과목인가요?');
   if (!d.detail) return vAsk('detail', d, '필요한 내용을 한 문장으로 말해 주세요.');
-  return vConfirm(`${d.course} 과목, ${d.type}. ${d.detail}. 이 내용으로 센터에 신청할까요?`, async () => {
+  return vConfirm(`${d.course} 과목, ${d.type}. ${d.detail}. 이 내용으로 센터에 신청할까요?`, async current => {
     const docs = retrieve(d.type, 2);
     const { out } = await run({
       input: `${d.type} 신청 · ${d.course}`, context: [{ t: '절차 문서 검색', d: docs.map(x => x.title).join(' / ') }, { t: '학생 맥락', d: stu() }], system: SYS_DRAFT,
       user: `${stu()}\n신청 종류: ${d.type}\n과목: ${d.course}\n담당 교수: (미입력)\n학생이 쓴 내용: ${d.detail}\n\n[검색된 문서]\n${docsCtx(docs)}`,
       demo: () => ({ form: `[편의지원 신청서]\n신청인: ${user.name}\n과목: ${d.course}\n신청 편의: ${d.type}\n필요 사유: ${d.detail}\n요청 기간: 이번 학기`, email_subject: `[장애학생 편의지원 협조 요청] ${d.course} · ${d.type}`, email_body: `교수님께,\n\n${d.course} 수업을 듣는 ${user.name}입니다. 장애학생지원센터를 통해 ${d.type}을(를) 요청드립니다.\n${d.detail}\n이 요청은 센터 담당자의 확인을 거쳐 발송됩니다. 감사합니다.\n\n${user.name} 드림` })
     });
+    if (!current()) return;
     supports.unshift({ id: uid('s'), student: user.name, email: user.email, type: d.type, course: d.course, prof: '', detail: d.detail, status: '접수', t: Date.now(), draft: { form: String(out.form || ''), subject: String(out.email_subject || ''), body: String(out.email_body || '') } });
     DB.save('supports', supports, 'new'); renderSup();
     return '신청서와 교수님께 보낼 메일 초안을 만들어 센터에 냈어요. 센터가 확인하면 진행 상황을 알려 드릴게요.';
@@ -864,13 +905,13 @@ function vSupNext(d) {
 const V_HELP = '길 안내는 중앙도서관 가는 길, 처럼 말하세요. 도움 요청, 행사, 내 요청 확인, 완료 확인, 제보, 편의지원 신청도 말로 돼요. 위급하면 살려 줘.';
 
 /* 말 한마디를 받아 위 기능 가운데 하나로 보낸다. 해당하는 게 없으면 false(기존 비서가 길 안내·질문을 맡는다) */
-function vAct(q) {
+function vAct(q,current) {
   q = (q || '').trim(); if (!vOn() || !q) return false;
-  const s = q.replace(/[\s.!?,]/g, ''), go = p => { hush(); addMsg('chat', 'u', esc(q)); afterReply(Promise.resolve(typeof p === 'function' ? p() : p).then(quiet)); return true };
+  const s = q.replace(/[\s.!?,]/g, ''), go = p => Promise.resolve(p());
   if (VP) {
     const p = VP;
     if (V_NO.test(s)) { VP = null; return go(() => vSay('취소했어요.')) }
-    if (p.kind === 'confirm' && V_YES.test(s)) { VP = null; return go(async () => { const t = await p.run(); if (t) await vSay(t) }) }
+    if (p.kind === 'confirm' && V_YES.test(s)) { VP = null; return go(async () => { const t = await p.run(current); if (t && current()) await vSay(t) }) }
     if (p.kind === 'events') { const n = s.match(/([123])번?|(첫|두|세)번/), i = n ? (n[1] ? +n[1] - 1 : '첫두세'.indexOf(n[2])) : p.list.findIndex(e => s.includes(e.title.replace(/\s/g, ''))); if (p.list[i]) { VP = null; return go(() => vEventPick(p.list[i])) } }
     if (p.kind === 'slot') {
       const d = p.d, v = { when: () => parseWhen(q), place: () => placeIn(q), rplace: () => placeIn(q), stype: () => SUP_KEYS.find(k => k[0].test(q))?.[1], course: () => q.replace(/(이야|이에요|예요|입니다|요)$/, '').slice(0, 30), detail: () => q.slice(0, 200) }[p.slot]();
@@ -881,13 +922,13 @@ function vAct(q) {
     }
     VP = null;
   }
-  if (/화면(모드|으로|보기)/.test(s)) { vScreen(true); return go(() => vSay('화면 모드로 바꿨어요.')) }
+  if (/^(일반화면으로전환|음성모드종료)$/.test(s)) { vScreen(true); return go(() => vSay('화면 모드로 바꿨어요.')) }
   if (/음성모드/.test(s)) { vScreen(false); return go(() => vSay('음성 모드로 바꿨어요. 화면 어디든 누르고 말하세요.')) }
   if (/뭐(를)?할수있|무엇을할수|도움말|사용법|어떻게(써|사용)/.test(s)) return go(() => vSay(V_HELP));
   if (/(완료|끝났|마쳤).*확인|확인.*완료|도움(잘)?받았어/.test(s)) return go(vDone);
   if (/(요청|신청|동행).*(취소|지워|삭제)/.test(s)) return go(vCancel);
   if (/(내|제|나의)?(요청|신청|매칭).*(어떻게|어찌|상태|됐|진행|수락)|누가(도와|수락)/.test(s)) return go(vMyStatus);
-  if (/(사람|도우미|학생|친구).*(구해|찾아|필요|불러)|(도움|동행).*(요청|올려|구해|필요)|(같이|함께).*(갈|가줄|가 줄).*(구해|찾아|필요|사람)/.test(s) || /(같이|함께)(가|갈)(줄|사람)/.test(s)) return go(() => vHelp(q));
+  if (/(사람|도우미|학생|친구).*(구해|찾아|필요|불러)|(도움|동행).*(요청|올려|구해|필요)|(같이|함께).*(갈|가줄|가 줄).*(구해|찾아|필요|사람)/.test(s) || /(같이|함께)(가|갈)(줄|사람)/.test(s)) return go(() => vHelp(q,current));
   if (/제보|신고/.test(s) || /(고장났|고장이났|막혀있|막혔어|공사중이|부서졌|파손됐)/.test(s) && !/(어디|있어\??$|알려)/.test(s)) return go(() => vReport({ place: placeIn(q), text: q.replace(/\s*(제보|신고)(해|좀)?\s*(줘|주세요)?[.!?\s]*$/, '').trim() || q }));
   const st = SUP_KEYS.find(k => k[0].test(q))?.[1];
   if (/편의지원.*(신청|받고|필요)/.test(s) || st && /신청|요청|받고싶|해줘/.test(s)) return go(() => vSupNext({ type: st || null }));
@@ -897,41 +938,56 @@ function vAct(q) {
 
 /* 화면 전체가 말하기 버튼. 누르면 듣고, 말하는 중에 누르면 멈추고 듣는다 */
 function beep(f = 880, ms = 110) { try { const c = beep.c ||= new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.value = .12; o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + ms / 1000) } catch (e) { } }
-function vScreen(on) { store.set('vscreen', on); syncV() }
-function syncV() {
-  const blind = user?.type === 'blind', on = blind && !store.get('vscreen', false);
-  $('vmode').hidden = !on; $('vToggle').hidden = !blind; $('vToggle').textContent = on ? '화면으로 보기' : '음성 모드'; document.body.classList.toggle('vmode-on', on);
-  clearInterval(syncV.t); if (!blind) return;
-  let seen = null;
-  syncV.t = setInterval(() => {
-    if (!user) return;
-    if (!$('vmode').hidden) {
-      const sp = speechSynthesis.speaking;
-      $('vState').textContent = listening ? '듣고 있어요' : sp ? '말하는 중이에요' : '누른 채로 말하세요';
-      $('vText').textContent = listening ? heardTxt : (voice.last || '');
-      $('vmode').classList.toggle('live', listening); $('vmode').classList.toggle('talk', sp && !listening);
-    }
-    /* 내 요청의 단계가 바뀌면 말로 알린다 */
-    const now = Object.fromEntries(matches.filter(m => !m.sample && m.by === user.name).map(m => [m.id, m.status]));
-    if (seen && !listening && !speechSynthesis.speaking) for (const m of matches) if (!m.sample && m.by === user.name && seen[m.id] && seen[m.id] !== m.status && ['matched', 'schedule', 'progress', 'ended'].includes(m.status)) { vSay(`알림이에요. ${m.title}. ${vStatus(m)}.`); break }
-    if (!listening && !speechSynthesis.speaking || !seen) seen = now;
-  }, 400);
+let voicePreview = location.hash === '#voice';
+let voiceList = [], voiceIndex = 0, voiceTrip = null;
+const screenVoice = voiceScreen({
+  command: voiceCommand, exit: () => vScreen(true),
+  onListen: on => { listening = on; if (on) beep(880) },
+  cancel: () => { VP = null; voiceTrip = null }
+});
+function clearVoiceRoute() {
+  navStop();
+  ROUTE = routeCard = map.route = map.dest = PENDING = null;
+  stepIdx = -1;
+  voiceTrip = null;
+  voiceList = [];
+  manualStart = false;
 }
-/* 꾹 누르고 있는 동안 듣고, 손을 떼면 바로 처리한다. 짧게 톡 누르면 예전처럼 듣기 시작하고 말이 멈추면 처리한다 */
-let vDown = 0;
-$('vmode').onpointerdown = e => {
-  if (!convo) setConvo(true);
-  if (listening) { vDown = 0; return micStop() }
-  vDown = Date.now(); try { $('vmode').setPointerCapture(e.pointerId) } catch (err) { }
-  hush(); if (!manualStart) startGPS(true); micHold = true; micStart();
-};
-const vUp = () => { if (!vDown) return; const held = Date.now() - vDown; vDown = 0; micHold = false; if (!listening) return; held >= 400 ? micRelease() : micQuiet() };
-$('vmode').onpointerup = vUp; $('vmode').onpointercancel = vUp;
-$('vmode').onclick = e => { if (e.detail === 0) micToggle() };   // 키보드·화면 읽기 프로그램으로 눌렀을 때
-$('vmode').oncontextmenu = e => e.preventDefault();
-$('vToggle').onclick = () => { const toScreen = !$('vmode').hidden; vScreen(toScreen); say(toScreen ? '화면 모드예요.' : '음성 모드예요. 화면 어디든 누르고 말하세요.') };
-syncV();
-
+function vScreen(exit) {
+  voicePreview = !exit;
+  syncV(exit);
+  if (exit) { tab('home'); $('meBtn').focus(); say('일반 화면으로 돌아왔어요.') }
+}
+function syncV(exit = false) {
+  const blind = user?.type === 'blind';
+  const on = !exit && (blind || voicePreview);
+  $('vToggle').hidden = on || !blind;
+  if (on && !screenVoice.active) {
+    if (rec && listening) { heardTxt = ''; micStop() }
+    document.querySelectorAll('dialog[open]').forEach(d => d.close());
+    clearVoiceRoute();
+    setConvo(false);
+    history.replaceState(null, '', '#voice');
+  }
+  screenVoice.show(on);
+  if (!on && exit) clearVoiceRoute();
+  clearInterval(syncV.t);
+  if (!on) return;
+  let seen = new Map(matches.map(m => [m.id,m.status]));
+  syncV.t = setInterval(() => {
+    if (NAV.on && !usableFix(GPS, gpsAcc, gpsAt) && !NAV.accWarned && !listening && !window.speechSynthesis?.speaking) {
+      NAV.accWarned = true;
+      say('위치 신호가 불안정해 이동 안내를 잠시 멈췄어요.');
+    }
+    if (!user || listening || screenVoice.busy || window.speechSynthesis?.speaking) return;
+    for (const m of vMine()) {
+      const prev = seen.get(m.id);
+      seen.set(m.id, m.status);
+      if (prev && prev !== m.status) { vSay(`${m.title}. ${vStatus(m)}.`); break }
+    }
+  }, 1000);
+}
+$('vToggle').onclick = () => vScreen(false);
 
 /* 카메라 눈 */
 const MODES = [
@@ -947,7 +1003,7 @@ $('modes').onclick = e => { const b = e.target.closest('button'); if (!b) return
 const EYE_FMT = '\n반드시 아래 JSON 하나만 출력한다.\n{"speech":"읽어 줄 2문장 이내 안내","hazards":["위험 요소, 없으면 빈 배열"],"text_found":["읽은 글자, 없으면 빈 배열"],"next":"사용자가 다음에 할 행동 한 줄"}';
 const NO_AI = { speech: 'AI에 연결되지 않아 사진을 읽지 못했어요. 잠시 뒤에 다시 시도해 주세요.', hazards: [], text_found: [], next: '' };
 const DEMO_EYE = { path: NO_AI, read: NO_AI, scene: NO_AI, where: { ...NO_AI, place: null, floor: null } };
-async function grab() { const v = $('vid'), w = Math.min(1024, v.videoWidth || 1024), h = Math.round(w * (v.videoHeight || 768) / (v.videoWidth || 1024)); const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(v, 0, 0, w, h); return toImg(await new Promise(r => c.toBlob(r, 'image/jpeg', .8))) }
+async function grab(v = $('vid')) { const w = Math.min(1024, v.videoWidth || 1024), h = Math.round(w * (v.videoHeight || 768) / (v.videoWidth || 1024)); const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(v, 0, 0, w, h); return toImg(await new Promise(r => c.toBlob(r, 'image/jpeg', .8))) }
 async function look(img) {
   if (eyeBusy) return; eyeBusy = true; lastImg = img; const m = MODES.find(x => x.id === camMode);
   $('eyeOut').hidden = false; $('eyeOut').innerHTML = '<div class="big">살펴보는 중이에요…</div>';
@@ -993,11 +1049,19 @@ function demoRep(text, place) {
 }
 $('repForm').onsubmit = async e => {
   e.preventDefault(); if (!user) return openLogin(); const text = $('repText').value.trim(), place = $('repPlace').value;
-  if (!text && !repImg) { $('repText').focus(); say('사진이나 설명을 하나 이상 넣어 주세요.'); return }
+  const author = user;
+  return submitReport(text, place, repImg, () => user === author);
+};
+async function submitReport(text, place, img, current) {
+  if (!text && !img) { $('repText').focus(); say('사진이나 설명을 하나 이상 넣어 주세요.'); return }
   $('repGo').disabled = true; $('repGo').textContent = 'AI가 분류하는 중…';
-  const { out } = await run({ input: text || '사진 제보', context: [{ t: '함께 넣은 맥락', d: `${repImg ? '사진 1장 + ' : ''}장소 ${PLACE_NAME[place]}` }], system: SYS_REP, user: `장소: ${PLACE_NAME[place]}\n설명: ${text || '(설명 없음, 사진을 보고 판단)'}`, img: repImg, demo: () => demoRep(text || '사진 제보', place) });
+  let out;
+  try { ({ out } = await run({ input: text || '사진 제보', context: [{ t: '함께 넣은 맥락', d: `${img ? '사진 1장 + ' : ''}장소 ${PLACE_NAME[place]}` }], system: SYS_REP, user: `장소: ${PLACE_NAME[place]}\n설명: ${text || '(설명 없음, 사진을 보고 판단)'}`, img, demo: () => demoRep(text || '사진 제보', place) })) }
+  finally { $('repGo').disabled = false; $('repGo').textContent = 'AI로 분류하고 올리기' }
+  if (!current()) return;
   const r = { id: uid('r'), place, cat: CATS.includes(out.cat) ? out.cat : '기타', sev: Math.min(3, Math.max(1, +out.sev || 1)), who: Array.isArray(out.who) ? out.who.slice(0, 4).map(String) : [], summary: String(out.summary || text), advice: String(out.advice || ''), t: Date.now(), open: true, likes: 0, by: user?.name, ll: (NAV.on && POS) || ($('startSel').value === 'gps' && GPS) || null };
-  reports.unshift(r); DB.save('reports', reports, 'new'); $('repForm').reset(); repImg = null; $('repThumb').style.display = 'none'; $('repGo').disabled = false; $('repGo').textContent = 'AI로 분류하고 올리기';
+  reports.unshift(r); DB.save('reports', reports, 'new');
+  if (!vOn()) { $('repForm').reset(); repImg = null; $('repThumb').style.display = 'none' }
   renderReps(); syncHeader();
   await say(`${r.cat}, 심각도 ${r.sev}로 분류했어요. ${r.summary}. 길 안내와 센터 대시보드에 반영했어요.`); recheckRoute();
 };
@@ -1426,6 +1490,11 @@ const DEBUG = /[?&]debug/.test(location.search);
 $('aiStat').onclick = () => DEBUG ? openSettings() : AI.init().then(syncHeader); $('aiStat').style.cursor = 'pointer';
 $('dlg').onclose = () => { if ($('dlg').returnValue !== 'save') return; saveSettings({ prov: $('prov').value, base: $('base').value || 'https://api.openai.com/v1', model: $('model').value.trim(), key: $('apikey').value.trim() }); syncHeader() };
 addEventListener('keydown', e => {
+  if (screenVoice.active) {
+    if (e.key === 'Escape') screenVoice.stop();
+    if (e.code === 'Space' && !e.repeat && !/INPUT|TEXTAREA|BUTTON/.test(e.target.tagName)) { e.preventDefault(); screenVoice.toggle() }
+    return;
+  }
   if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
   const i = '123456'.indexOf(e.key); if (i >= 0) return tab(['home','together','match','support','assist','report'][i]);
   if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); micToggle() }
@@ -1447,8 +1516,10 @@ function renderAll() { syncHeader(); renderHome(); renderTogether(); renderReps(
 
 if (/[?&]debug/.test(location.search)) $('aiPanel').hidden = false;
 renderAll();
-const h0 = location.hash.slice(1); tab(VIEWS.includes(h0) ? h0 : 'home');
-addEventListener('hashchange', () => { const h = location.hash.slice(1); if (VIEWS.includes(h) && !$('v-' + h).classList.contains('on')) tab(h) });
+const h0 = location.hash.slice(1);
+if (user?.type === 'blind' || voicePreview) syncV();
+else tab(VIEWS.includes(h0) ? h0 : 'home');
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if(h==='voice') return vScreen(false); if(screenVoice.active) return history.replaceState(null,'','#voice'); if (VIEWS.includes(h) && !$('v-' + h).classList.contains('on')) tab(h) });
 /* 로그인하지 않아도 둘러볼 수 있다. 누가 했는지 알아야 하는 동작(요청, 수락, 등록, 제보, 신청)을 누를 때만 가입을 안내한다 */
 
 AI.init().then(syncHeader);
@@ -1461,3 +1532,243 @@ setInterval(()=>{
   if($('v-profile').classList.contains('on')) renderClassPreview();
   if($('v-home').classList.contains('on')) renderHome();
 },60000);
+
+/* 음성 전용 화면에서는 탭·대화상자 대신 결과를 말한다. 건물 출발은 미리보기, 실시간은 GPS만 사용한다. */
+async function voiceRoute(request, current) {
+  const { to, from, room, lead = '', floor } = request;
+  clearVoiceRoute();
+  const dest = PL[to];
+  if (request.trip?.from && floor) {
+    const plan = indoorPlan(request.trip, request.mode === 'wheel', id => PLACE_NAME[id]);
+    if (plan && !plan.outdoor) return say(plan.text);
+  }
+  if (!dest) {
+    voiceTrip = { from, missing:true };
+    return say('어디로 갈까요? 건물 이름을 말해 주세요.');
+  }
+  if (!OSM) await mapReady;
+  if (!current()) return;
+  if (!dest.ll || (from && !PL[from]?.ll)) return say(lead + ' 이 건물의 지도 위치를 확인할 수 없어요.');
+  if (from === to) return say(lead + ' 출발지와 목적지가 같아요. ' + (elevatorAdvice(to, floor, dest.name) || '실내 경로는 확인할 수 없어요.'));
+  if (!from) {
+    await gpsFix();
+    if (!current()) return;
+    if (!usableFix(GPS, gpsAcc, gpsAt)) {
+      voiceTrip = request;
+      return say(`${lead} ${dest.name}까지 위치를 확인할 수 없어요. 출발할 건물이나 정문을 말해 주세요.`);
+    }
+  }
+  const start = from ? PL[from].ll : GPS;
+  const result = routeTo(dest, { start, mode:request.mode || 'safe', speed:PROFILES.blind.speed, clock:true, blocks:blocks() });
+  const warning = routeWarning(result);
+  if (warning) return say(lead + ' ' + warning);
+  const entry = result.steps[0];
+  const gap = dist(start, entry.at);
+  if (!from && gap > 30) return say('현재 위치에서 보행로까지 연결을 확인할 수 없어요. 가까운 건물에서 출발하는 경로를 요청해 주세요.');
+  const card = document.createElement('div');
+  if (room) card.dataset.classRoom = room;
+  manualStart = !!from;
+  $('startSel').value = from || 'gps';
+  showRoute(result, card);
+  if (!from) navStart(card, false, true);
+  else goStep(0, true);
+  const alert = result.avoided.length ? '통제 구간을 우회해요.' : '';
+  const intro = from ? `${PL[from].name} 출발 미리보기.` : `현재 위치 기준, 오차 약 ${gpsAcc}미터.`;
+  const first = readStep(result, 0, spokenStep);
+  const info = floor ? elevatorAdvice(to, floor, dest.name) : '';
+  return say([lead, intro, spokenRoute(result), alert, first, info,
+    from ? '다음 단계 또는 실시간 안내라고 말해 주세요.' : ''].filter(Boolean).join(' '));
+}
+
+function voiceBrowse(lines, empty) {
+  voiceList = lines;
+  voiceIndex = 0;
+  if (!lines.length) return say(empty);
+  return say(`${lines.length}건. ${lines[0]}${lines.length > 1 ? ' 다음 항목이라고 말하면 이어서 읽어요.' : ''}`);
+}
+
+async function voiceCommand(q, current) {
+  const s = compact(q);
+  if (/^(그만|멈춰|안내끝|안내종료|안내그만|중지|길안내(중지|종료|멈춰|그만)|취소해줘)$/.test(s)) {
+    VP = null; clearVoiceRoute(); return say('안내를 멈췄어요.');
+  }
+  if (/^(다시|반복|다시말해줘|다시들려줘|뭐라고)$/.test(s)) return say(voice.last);
+  if (/살려|위급|응급상황|쓰러|SOS|에스오에스|긴급호출/i.test(s)) {
+    VP = null;
+    voiceTrip = null;
+    if (!user || !DB.shared) return say('긴급 신고는 119에 직접 전화해 주세요. 센터 연결을 확인하지 못했어요.');
+    return vConfirm('119에 직접 전화해 주세요. 이름과 확인 가능한 위치를 센터 긴급 목록에 등록할까요?', () => {
+      const ll = usableFix(GPS,gpsAcc,gpsAt) ? GPS : null;
+      sos.unshift({id:uid('sos'),t:Date.now(),who:user.name,type:prof().label,ll,where:ll ? gpsPlace()?.place.name || ll.join(', ') : '위치 미확인',status:'active'});
+      DB.save('sos',sos,'sos');
+      return '센터 등록을 요청했어요. 수신은 확인되지 않았어요. 119에 자동으로 신고되지는 않아요.';
+    });
+  }
+  if (/^(도움말|사용법|뭐할수있어|메뉴|홈|기능|어떻게써)/.test(s)) { VP = null; voiceTrip = null; return say(voiceHelp) }
+  if (/^(음성모드종료|일반화면으로전환)$/.test(s)) return vScreen(true);
+  if (/^(취소|아니|아니요|아뇨)$/.test(s)) { VP = null; voiceTrip = null; return say('취소했어요.') }
+  if (/^로그아웃/.test(s) && user) return vConfirm('로그아웃할까요?', () => { logout(); return '' });
+  if (VP?.kind === 'confirm') {
+    if (V_YES.test(s)) return vAct(q,current);
+    VP = null;
+  }
+  if (/^(다음항목|다음공고|다음일정|이전항목|이전공고|다음수업읽기)/.test(s)) {
+    const i = voiceIndex + (s.startsWith('이전') ? -1 : 1);
+    if (!voiceList[i]) return say('더 읽을 항목이 없어요.');
+    voiceIndex = i;
+    return say(voiceList[i]);
+  }
+  if (/^(다음|다음단계|다음안내|이전|이전단계|직전단계|지금단계|현재단계|다음방향)(알려줘|읽어줘|요)?$/.test(s)) {
+    if (!ROUTE?.steps) return say('먼저 목적지를 말해 주세요.');
+    const delta = s.startsWith('다음') ? 1 : /이전|직전/.test(s) ? -1 : 0;
+    const i = Math.min(ROUTE.steps.length - 1, Math.max(0, stepIdx + delta));
+    if (!NAV.on) goStep(i, true);
+    return say(`${NAV.on && delta ? '미리보기. ' : ''}${i+1}단계. ${readStep(ROUTE,i,spokenStep)}`);
+  }
+  if (/남은거리|얼마나남|얼마나더|남은시간|도착시간|경로요약/.test(s)) {
+    if (!ROUTE?.steps) return say('안내 중인 경로가 없어요.');
+    if (!NAV.on) return say('미리보기 경로예요. ' + spokenRoute(ROUTE));
+    if (!usableFix(GPS,gpsAcc,gpsAt)) return say('위치 신호를 확인하고 있어요.');
+    const remaining = routeTo(ROUTE.dest,{start:GPS,mode:ROUTE.mode,clock:true,speed:PROFILES.blind.speed,blocks:blocks()});
+    return say(routeWarning(remaining) || '현재 위치에서 ' + spokenRoute(remaining));
+  }
+  if (/^(안내시작|시작|실시간안내|따라가기|출발|다시찾아|경로재탐색|계단없는길|최단거리)(해줘|로|로안내해줘)?$/.test(s) && ROUTE?.dest) {
+    const mode = s.startsWith('계단') ? 'wheel' : s.startsWith('최단') ? 'short' : ROUTE.mode;
+    return voiceRoute({to:ROUTE.dest.id,room:routeCard?.dataset.classRoom,mode}, current);
+  }
+  if (/^(여기(가|는)?어디|지금어디|내위치|현재위치|위치확인|나는어디)/.test(s) && !/에서|까지|경로|길안내/.test(s)) {
+    await gpsFix();
+    if (!current()) return;
+    if (!usableFix(GPS,gpsAcc,gpsAt)) return say('지금 위치를 확인할 수 없어요. 위치 권한과 GPS 신호를 확인해 주세요.');
+    const near = PLACES.filter(p => p.ll).sort((a,b) => dist(a.ll,GPS)-dist(b.ll,GPS))[0];
+    return say(`${gpsPlace()?.place.name || near.name} 근처로 추정돼요. 위치 오차는 약 ${gpsAcc}미터예요.`);
+  }
+  if (user && VP?.kind === 'slot') {
+    if (!/길안내|경로|가는길|다음강의|다음수업|시간표|내활동|도움게시판|학사일정|채용정보|교외봉사|카메라|까지안내/.test(s)) return vAct(q,current);
+    VP = null;
+  }
+  if (voiceTrip) {
+    const pending = voiceTrip;
+    voiceTrip = null;
+    if (pending.addClass && /시|:|요일/.test(s) && !/길안내|경로|시간표/.test(s)) return addVoiceClass(q,current);
+    const place = parseTrip(s,PLACES)?.to.id;
+    if (!pending.addClass && place && !/까지|길안내|가는길|다음강의|제보|도움|동행|신청|등록|시간표/.test(s)) {
+      return voiceRoute(pending.missing ? {to:place,from:pending.from} : {...pending,from:place}, current);
+    }
+  }
+  if (VP?.kind === 'events' && /번|첫|둘|셋/.test(s)) {
+    if (!user) return say('행사 동행은 로그인 후 신청할 수 있어요.');
+    if (/길|안내|가자/.test(s)) {
+      const event = VP.list[+(s.match(/[123]/)?.[0] || 1)-1];
+      VP = null;
+      if (event) return voiceRoute({to:event.place,lead:event.title+'.'},current);
+    }
+    return vAct(q,current);
+  }
+  VP = null;
+  const request = routeRequest(q,PLACES);
+  if (request?.classroom || classCommand(q) === 'info') {
+    const c = nextClass();
+    if (!c) return say('등록된 수업이 없어요. 수업 추가라고 말해 주세요.');
+    if (!request?.classroom) return say(classText(c));
+    if (!c.p) return say(classText(c) + ' 건물이 지정되지 않았어요. 목적지 건물 이름을 말해 주세요.');
+    return voiceRoute({to:c.p,from:request.from,room:c.room,lead:classText(c)},current);
+  }
+  if (request) return voiceRoute({...request,mode:/계단없|계단피/.test(s) ? 'wheel' : 'safe'},current);
+  const jobsFilter = jobCommand(q) || (/^(채용정보|일자리|채용공고)/.test(s) && {});
+  const volunteerFilter = volunteerCommand(q) || (/^(교외봉사|봉사활동|봉사공고)/.test(s) && {});
+  if (jobsFilter || volunteerFilter) {
+    const view = jobsFilter ? jobs : volunteers;
+    const message = await view.show(jobsFilter || volunteerFilter);
+    if (!current()) return;
+    return voiceBrowse(view.spoken(),message);
+  }
+  if (/학사일정|학사달력|학사정보/.test(s)) return voiceBrowse(acadNext(20).map(a => `${a.t}. ${a.s}부터 ${a.e}까지.`), '다가오는 학사일정이 없어요.');
+  if (/(시간표|수업|강의)(에|을|를)?(추가|등록|입력)|시간표에.*넣어/.test(s)) {
+    if (!/시|:/.test(s.replace('시간표',''))) {
+      voiceTrip = { addClass:true };
+      return say('과목과 요일, 시작과 종료 시간, 강의실을 말해 주세요.');
+    }
+    return addVoiceClass(q,current);
+  }
+  if (/시간표|오늘수업|내일수업|오늘강의|내일강의|요일수업/.test(s)) {
+    const day = /오늘|내일/.test(s) ? week[(campusClock().day + Number(s.includes('내일')))%7] : s.match(/([월화수목금토일])요일/)?.[1];
+    const rows = TT.filter(c => !day || c.d === day).sort(compare);
+    if (/삭제|지워/.test(s)) {
+      const found = rows.filter(c => s.includes(compact(c.c)));
+      if (found.length !== 1) return say('삭제할 수업 하나의 요일과 과목명을 함께 말해 주세요.');
+      return vConfirm(classText(found[0]) + ' 삭제할까요?', () => saveSchedule(TT.filter(c=>c!==found[0])) ? '삭제했어요.' : '저장하지 못했어요.');
+    }
+    return voiceBrowse(rows.map(classText), '해당 수업이 없어요. 수업 추가라고 말해 주세요.');
+  }
+  if (/행사|축제|특강|전시|공연/.test(s) && !/동행|같이|도움요청|등록/.test(s)) return vEvents();
+  if (/제보목록|제보현황|제보읽어|통제|공사현황|고장목록|막힌길/.test(s)) {
+    const p = placeIn(q);
+    return voiceBrowse([...blocks().filter(b=>!p||p===b.place).map(b=>b.label),...openReps().filter(r=>!p||p===r.place).map(r=>PLACE_NAME[r.place]+'. '+r.summary)],'등록된 통제나 제보가 없어요.');
+  }
+  if (/카메라|표지판읽|간판읽|글자읽|앞에뭐|주변설명/.test(s)) {
+    return vConfirm('카메라로 사진 한 장을 찍어 AI로 보낼까요?', next => voicePhoto(s,next));
+  }
+  if (/도움게시판|도움목록|열린요청|요청목록/.test(s)) {
+    return voiceBrowse(matches.filter(m=>m.status==='open').map(m=>`${m.sample?'예시. ':''}${m.title}. ${PLACE_NAME[m.place]}, ${spokenWhen(m.when)}.`),'진행 중인 요청이 없어요.');
+  }
+  if (/내활동|내정보|프로필|설정|봉사시간조회|활동확인서/.test(s)) {
+    if (!user) return say('내 활동은 로그인 후 들을 수 있어요.');
+    const mine = matches.filter(m=>!m.sample && (m.by===user.name || (user.hid && m.helper===user.hid)));
+    const done = mine.filter(m=>m.status==='done' && (m.approved||m.cert));
+    const events = meetups.filter(m=>!m.sample && m.members.includes(user.name));
+    return say(`${user.name}님. ${prof().label} 프로필. 도움 활동 ${mine.length}건, 행사 ${events.length}건, 승인된 활동 ${done.length}건. ${isHelper(user)?'인정 시간 '+done.reduce((n,m)=>n+Number(m.hours||0),0)+'시간.':''} 내 요청 상태도 물어보세요.`);
+  }
+  if (/편의지원.*(내역|결과|상태)|신청내역/.test(s)) {
+    return voiceBrowse(supports.filter(a=>user && !a.sample && a.student===user.name).map(a=>`${a.course}. ${a.type}. ${a.status}. ${a.reply||''}`),'확인할 편의지원 신청이 없어요.');
+  }
+  if (/^(도움|도움요청|동행|편의지원|제보)$/.test(s)) return say(s==='제보' ? '건물과 불편한 점을 말하고 제보해 줘라고 해 주세요.' : s==='편의지원' ? '시험 시간 연장, 강의자료 사전 제공, 이동 지원 등을 신청할 수 있어요.' : '언제, 어디서, 어떤 도움이 필요한지 말해 주세요. 예를 들어 내일 두 시에 도서관 동행을 구해 줘.');
+  if (user) {
+    const act = vAct(q,current);
+    if (act) return act;
+  } else if (/요청|신청|제보|동행/.test(s)) return say('개인 요청은 로그인 후 이용할 수 있어요.');
+  const place = parseTrip(s,PLACES)?.to;
+  if (place) {
+    const info = elevatorAdvice(place.id,place.floor,PLACE_NAME[place.id]) || placeInfo(PL[place.id]);
+    return say(PLACE_NAME[place.id] + '. ' + (info || '등록된 시설 정보가 없어요.'));
+  }
+  const doc = retrieve(q,1)[0];
+  if (doc?.score > 0) return say(doc.title + '. ' + doc.text);
+  return say('다시 말씀해 주세요. 가능한 기능을 들으려면 도움말이라고 말해 주세요.');
+}
+
+async function addVoiceClass(q,current) {
+  let classes;
+  try { classes = await detectText(q) }
+  catch (err) { if (current()) return say(err.message); return }
+  if (!current()) return;
+  if (classes.length > 4) return say('한 번에 네 수업까지 나눠 말해 주세요.');
+  const problem = classes.map(c=>issue(c,[...TT,...classes])).find(Boolean);
+  if (problem) return say(problem + '. 과목, 시간과 요일을 확인하고 다시 말해 주세요.');
+  return vConfirm(classes.map(classText).join(' ') + ' 시간표에 추가할까요?', () => {
+    const merged = [...TT,...classes].sort(compare);
+    if (merged.some(c=>issue(c,merged))) return '기존 수업과 겹쳐 저장하지 않았어요.';
+    return saveSchedule(merged) ? '시간표에 추가했어요.' : '저장하지 못했어요.';
+  });
+}
+
+async function voicePhoto(s,current) {
+  if (!navigator.mediaDevices?.getUserMedia || AI.mode()==='demo') return '카메라 또는 AI 연결을 확인해 주세요.';
+  let camera;
+  const video = document.createElement('video');
+  video.muted = video.playsInline = true;
+  try {
+    camera = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+    if (!current()) return;
+    video.srcObject = camera;
+    await video.play();
+    if (!current()) return;
+    const img = await grab(video);
+    camera.getTracks().forEach(t=>t.stop());
+    if (!current()) return;
+    const mode = MODES.find(m => m.id === (/간판|글자|표지판/.test(s) ? 'read' : 'scene'));
+    const {out} = await run({input:'주변 읽기',system:mode.sys+EYE_FMT, user:'사진을 설명해 주세요. 이동 가능 여부는 단정하지 마세요.',img,demo:()=>NO_AI});
+    if (current()) return out.speech || '다시 촬영해 주세요.';
+  } catch { return '카메라 권한과 연결을 확인해 주세요.' }
+  finally { camera?.getTracks().forEach(t=>t.stop()); video.srcObject = null }
+}

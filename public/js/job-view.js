@@ -126,5 +126,6 @@ export function jobView() {
   };
   more.onclick = page;
   retry.onclick = () => show();
-  return { show };
+  const spoken = () => data ? rows.map(j => `${place(j)}, ${j.company}. ${j.title}. ${pay(j)}. ${Number(j.to.slice(5,7))}월 ${Number(j.to.slice(8))}일 마감. ${j.agency || ''}`) : [];
+  return { show, spoken };
 }

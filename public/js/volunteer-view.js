@@ -113,5 +113,6 @@ export function volunteerView(getClasses) {
     search.focus();
   };
   $('volRetry').onclick = () => show();
-  return { show, render };
+  const spoken = () => feed ? rows.map(v => `${v.title}. ${dates(v)}. ${time(v)}. ${v.place || v.org}. 1365에서 신청 가능 여부를 확인해 주세요.`) : [];
+  return { show, render, spoken };
 }
