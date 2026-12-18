@@ -475,3 +475,12 @@ body{word-break:keep-all;overflow-wrap:anywhere}
 .ask2 .sendb{background:var(--brand);color:var(--brand-ink)}
 .ask2 svg{width:22px;height:22px}
 #v-assist .heard{text-align:left;font-size:13px;min-height:0;margin:0 4px 12px}#v-assist .heard:empty{display:none}
+
+/* 길 찾기: 지도를 위에, 그 아래에 입력창과 답변 */
+body.on-assist .shell2{grid-template-columns:minmax(0,1fr)!important;max-width:880px!important}
+body.on-assist .shell2>main{display:contents}
+body.on-assist #subnav{order:0}
+body.on-assist .shell2 aside.ai{order:1;position:static!important}
+body.on-assist #v-assist{order:2}
+body.on-assist #v-assist>h1{display:none}
+body.on-assist .mapbox svg{height:min(340px,38vh)}
