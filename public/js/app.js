@@ -15,22 +15,22 @@ const prof = () => PROFILES[user?.type || 'wheel'];
 const meHelper = () => helpers.find(h => h.id === user?.hid);
 
 /* ================= 공통: 탭, 헤더 ================= */
-const VIEWS = ['home', 'map', 'match', 'support', 'profile'];
+const VIEWS = ['assist', 'eye', 'report', 'match', 'support', 'profile'];
 function tab(v) {
-  document.querySelectorAll('nav.side [role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v));
+  document.querySelectorAll('nav.tabs [role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v));
   document.querySelectorAll('section.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
-  if (v === 'map') requestAnimationFrame(() => { if (!map.VB || !map.FULL || map.FULL[2] === 400) map.fit(); else map.draw() });
+  document.body.classList.toggle('on-assist', v === 'assist');
   window.scrollTo({ top: 0 });
 }
-document.querySelector('nav.side').onclick = e => { const b = e.target.closest('[role=tab]'); if (b) tab(b.dataset.v) };
+document.querySelector('nav.tabs').onclick = e => { const b = e.target.closest('[role=tab]'); if (b) tab(b.dataset.v) };
 function segs(attr, prefix) {
   document.querySelectorAll(`[data-${attr}]`).forEach(b => b.onclick = () => showSeg(attr, prefix, b.dataset[attr]));
 }
 function showSeg(attr, prefix, v) {
   document.querySelectorAll(`[data-${attr}]`).forEach(x => { x.setAttribute('aria-selected', x.dataset[attr] === v); const el = $(prefix + x.dataset[attr]); if (el) el.hidden = x.dataset[attr] !== v });
 }
-segs('mt', 'mt-'); segs('mx', 'mx-'); segs('sx', 'sx-');
+segs('mx', 'mx-');
 
 $('prof').innerHTML = Object.entries(PROFILES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
 $('prof').onchange = () => { user.type = $('prof').value; setUser(user); voice.set(user.type !== 'deaf'); syncHeader(); if (ROUTE && !ROUTE.fail) showRoute(route(ROUTE.dest), routeCard); say(prof().label + ' 프로필로 바꿨어요. 경로는 ' + MODE_LABEL[prof().mode] + ' 기준이에요.') };
@@ -84,34 +84,7 @@ const ICON = {
 };
 const todayTT = () => { const d = DAYS[new Date().getDay()]; const t = TT.filter(c => !c.d || c.d === d).sort((a, b) => a.t.localeCompare(b.t)); return t };
 const nextClass = () => { const n = nowHM(), t = todayTT(); const c = t.find(c => c.e > n); return c ? { ...c, when: c.t } : t[0] ? { ...t[0], when: '내일 ' + t[0].t } : null };
-let feedKind = '전체';
-function renderHome() {
-  $('h-home').textContent = user ? `${user.name}님, 안녕하세요` : '안녕하세요';
-  const myOpen = matches.filter(m => isHelper(user) ? m.helper === user.hid && m.status !== 'done' : m.by === user?.name && m.status !== 'done').length;
-  $('heroSub').textContent = isHelper(user) ? `지금 도움을 기다리는 동행 요청 ${matches.filter(m => m.status === 'open').length}건 · 내가 맡은 활동 ${myOpen}건` : `${prof().label} 프로필 · 진행 중인 동행 ${myOpen}건 · 캠퍼스 열린 제보 ${openReps().length}건`;
-  const c = nextClass();
-  if (isHelper(user)) {
-    const pick = recommendFor(meHelper())[0];
-    $('nextCls').innerHTML = pick ? `<div style="flex:1"><span class="note" style="color:#333">나에게 맞는 동행 요청</span><b>${esc(pick.m.title)}</b>${esc(PLACE_NAME[pick.m.place])} · ${when(pick.m.when)} · 적합도 ${pick.score}점</div><button class="btn sm" data-goto="match">보러 가기</button>` : '<div>지금은 맞는 요청이 없어요. 새 요청이 오면 알려 드릴게요.</div>';
-  } else $('nextCls').innerHTML = c ? `<div style="flex:1"><span class="note" style="color:#333">다음 수업 ${esc(c.when)}</span><b>${esc(c.c)}</b>${esc(c.room)}${openReps().some(r => r.place === c.p) ? ' · <b style="display:inline;font-size:inherit;color:#c4161c">이 건물에 제보 있음</b>' : ''}</div><button class="btn sm" data-nav="${esc(c.p)}">계단 없이 가는 길</button>` : '<div>오늘 남은 수업이 없어요.</div>';
-  $('quick').innerHTML = [['map', '길 찾기', '계단 없는 경로', 'map'], ['hand', isHelper(user) ? '동행 찾기' : '동행 요청', isHelper(user) ? '봉사시간 인정' : '같이 갈 친구', 'match'], ['doc', '편의지원 신청', 'AI가 초안 작성', 'support'], ['warn', '배리어 제보', '사진 한 장으로', 'report']]
-    .map(([i, t, s, go]) => `<button data-q="${go}">${ICON[i]}${t}<small>${s}</small></button>`).join('');
-  const kinds = ['전체', '지원 프로그램', '동행 모집', '대외활동', '인식 개선', '커뮤니티'];
-  $('feedFilter').innerHTML = kinds.map(k => `<button class="chip" data-fk="${k}" aria-pressed="${k === feedKind}">${k}</button>`).join('');
-  const list = posts.filter(p => feedKind === '전체' || p.kind === feedKind).sort((a, b) => b.t - a.t);
-  $('feed').innerHTML = list.map(p => `<article class="post"><div class="k">${esc(p.kind)}</div><h3>${esc(p.title)}</h3><div>${esc(p.body)}</div><div class="tags">${(p.tags || []).map(t => `<span>${esc(t)}</span>`).join('')}<span>${ago(p.t)}</span>${p.kind === '커뮤니티' ? `<button class="chip" data-like-post="${p.id}" style="min-height:30px;padding:2px 10px">공감 ${p.likes || 0}</button>` : ''}</div></article>`).join('') || '<div class="empty">글이 없어요</div>';
-  $('homeReps').innerHTML = openReps().slice(0, 4).map(r => `<div class="post" style="border-left:6px solid ${SEVC[r.sev]}"><div class="k" style="color:${SEVC[r.sev]}">${esc(PLACE_NAME[r.place])} · ${SEVT[r.sev]}</div><b>${esc(r.cat)}</b><div>${esc(r.summary)}</div><div class="note">대안: ${esc(r.advice)} · ${ago(r.t)}</div></div>`).join('') || '<div class="empty">지금 열린 제보가 없어요. 막힌 길을 보면 제보해 주세요</div>';
-  $('homeFacts').innerHTML = ACCESS.filter(a => a.place !== 'hakseul').map(a => `<div class="post" style="border-left:6px solid ${SEVC[a.sev]}"><div class="k" style="color:${SEVC[a.sev]}">${esc(PLACE_NAME[a.place])} · ${esc(a.cat)}</div><div>${esc(a.text)}</div></div>`).join('');
-}
-$('v-home').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.q) { if (b.dataset.q === 'report') { tab('map'); showSeg('mt', 'mt-', 'report') } else if (b.dataset.q === 'match') { tab('match'); showSeg('mx', 'mx-', isHelper(user) ? 'find' : 'new') } else tab(b.dataset.q) }
-  if (b.dataset.goto) tab(b.dataset.goto);
-  if (b.dataset.nav) { tab('map'); navTo(PL[b.dataset.nav]) }
-  if (b.dataset.fk) { feedKind = b.dataset.fk; renderHome() }
-  if (b.dataset.likePost) { const p = posts.find(x => x.id === b.dataset.likePost); p.likes = (p.likes || 0) + 1; DB.save('posts', posts); renderHome() }
-});
-$('postForm').onsubmit = e => { e.preventDefault(); posts.unshift({ id: uid('p'), kind: '커뮤니티', title: $('postT').value.trim(), body: $('postB').value.trim(), t: Date.now(), tags: [user?.name || '익명'], likes: 0 }); DB.save('posts', posts); e.target.reset(); feedKind = '커뮤니티'; renderHome(); toast('커뮤니티에 올렸어요') };
+function renderHome() { }
 
 /* ================= 지도 ================= */
 const map = createMap($('map'));
@@ -184,8 +157,8 @@ const RE_SUP = /신청|시험|연장|편의|강의자료|자료를|ppt|속기|�
 function demoAssist(q, docs) {
   const base = { warnings: [], steps: [], apply: null, cite: [], destination: null };
   const mk = (p, lead) => { const w = blocks().filter(b => b.place === p.id).map(b => `${b.label} (${b.src})`); return { ...base, reply: `${lead}${placeInfo(p) ? ' ' + p.name + ' ' + placeInfo(p) + '.' : ''}${w.length ? ' 주의하세요. ' + w.join(', ') + '.' : ''}`, intent: 'navigate', destination: p.id, warnings: w } };
-  const hit = PLACES.slice().sort((a, b) => b.name.length - a.name.length).find(p => q.includes(p.name) || q.includes(p.name.replace(/관$/, '')) || (p.name.length > 3 && q.includes(p.name.replace(/[A-Z0-9]$/, ''))));
   const last = HIST[HIST.length - 1];
+  const hit = (/거기|그 ?건물|그곳/.test(q) && last?.dest && PL[last.dest]) || PLACES.slice().sort((a, b) => b.name.length - a.name.length).find(p => q.includes(p.name) || q.includes(p.name.replace(/관$/, '')) || (p.name.length > 3 && q.includes(p.name.replace(/[A-Z0-9]$/, ''))));
   if (/수업|강의실|다음 ?교시/.test(q) && !RE_SUP.test(q)) { const c = nextClass(); if (c && PL[c.p]) return mk(PL[c.p], `다음 수업은 ${c.when} ${c.c}, ${c.room}이에요.`) }
   if (/고장|제보|막혔|공사/.test(q)) return { ...base, reply: '제보 화면을 열게요. 사진과 설명을 올리면 다른 학생들의 경로가 바로 그 지점을 피해 가요.', intent: 'report' };
   if (/같이|동행|도와줄|도우미 ?(구|찾|필요)/.test(q)) return { ...base, reply: '같이 갈 학생을 찾아 드릴게요. 동행 요청을 쓰면 AI가 잘 맞는 도우미를 추천해요.', intent: 'match' };
@@ -215,7 +188,7 @@ function routeHTML(R) {
 }
 function showRoute(R, card) { ROUTE = R; stepIdx = -1; routeCard = card; map.route = R; map.stepAt = null; map.dest = R?.dest || map.dest; const box = card?.querySelector('.go-route'); if (box) box.innerHTML = routeHTML(R); if (R && !R.fail) map.fitRoute(R); else map.draw() }
 function navTo(p) {
-  if (!p) return; showSeg('mt', 'mt-', 'ask'); navStop();
+  if (!p) return; tab('assist'); navStop();
   const card = addMsg('chat', 'a', `<div>${esc(p.name)}${placeInfo(p) ? ': ' + esc(placeInfo(p)) : ''}</div><div class="go"><b>${esc(p.name)}까지 길 안내</b><div class="go-route"></div></div>`);
   const R = route(p); showRoute(R, card); HIST = [...HIST, { q: p.name + ' 가는 길', a: routeSummary(R), dest: p.id }].slice(-6);
   pipe([{ t: '목적지 선택', d: p.name, st: 'done' }, { t: '통제 지점 반영', d: blocks().map(b => b.label).join(', ') || '없음', st: 'done' }, { t: '실제 지도로 경로 계산', d: R && !R.fail ? routeSummary(R) : '경로를 찾지 못했어요', st: 'done' }]);
@@ -231,7 +204,7 @@ function quickCommand(q) {
   if (/여기(가)?어디|내위치|지금어디/.test(s)) { openWhere(); return true }
   return false;
 }
-function openWhere() { tab('map'); showSeg('mt', 'mt-', 'eye'); setCamMode('where'); say('여기 어디야 모드예요. 건물 간판이나 안내판이 보이게 찍어 주세요.').then(() => { if (stream) $('snap').click() }) }
+function openWhere() { tab('eye'); setCamMode('where'); say('여기 어디야 모드예요. 건물 간판이나 안내판이 보이게 찍어 주세요.').then(() => { if (stream) $('snap').click() }) }
 async function assist(q, box) {
   q = (q || '').trim(); if (!q) return; hush();
   box ||= $('v-support').classList.contains('on') ? 'supChat' : 'chat';
@@ -248,7 +221,7 @@ async function assist(q, box) {
   HIST = [...HIST, { q, a: String(out.reply || '').slice(0, 240), dest: p?.id || HIST[HIST.length - 1]?.dest }].slice(-6);
   let h = `<div>${esc(out.reply)}</div>`;
   const nav = out.intent === 'navigate' && p;
-  if (nav && box !== 'chat') { tab('map'); box = 'chat'; addMsg(box, 'u', esc(q)) }
+  if (nav && box !== 'chat') { tab('assist'); box = 'chat'; addMsg(box, 'u', esc(q)) }
   if (nav) h += `<div class="go"><b>${esc(p.name)}까지 길 안내</b>${(out.warnings || []).length ? `<ul>${out.warnings.map(w => `<li class="warn">${esc(w)}</li>`).join('')}</ul>` : ''}<div class="go-route"></div></div>`;
   if (sup) {
     const steps = (out.steps || []).filter(Boolean), cites = docs.filter(d => (out.cite || []).includes(d.id));
@@ -263,9 +236,9 @@ async function assist(q, box) {
   const fact = nav && prof().mode === 'wheel' ? accessFor(p.id).filter(a => a.sev >= 2).map(a => a.text).join(' ') : '';
   const done = say(out.reply + (fact && !out.reply.includes('엘리베이터') ? ' 참고로 ' + fact : '') + (R && !R.fail ? ' ' + routeSummary(R) + '. 안내를 시작하려면 "시작"이라고 말하세요.' : '') + (sup && out.apply ? ' 신청서를 만들려면 "신청서 만들어 줘"라고 말하세요.' : ''));
   PENDING = R && !R.fail ? { kind: 'nav', card } : sup && out.apply ? { kind: 'apply', type: out.apply } : null;
-  if (out.intent === 'camera') { tab('map'); showSeg('mt', 'mt-', 'eye') }
+  if (out.intent === 'camera') { tab('eye') }
   if (out.intent === 'where') openWhere();
-  if (out.intent === 'report') { tab('map'); showSeg('mt', 'mt-', 'report'); $('repText').value = q; if (p) $('repPlace').value = p.id }
+  if (out.intent === 'report') { tab('report'); $('repText').value = q; if (p) $('repPlace').value = p.id }
   if (out.intent === 'sos') $('sosBtn').click();
   afterReply(done);
 }
@@ -335,16 +308,16 @@ $('chat').addEventListener('click', e => {
   if (b.dataset.applyType) { tab('support'); applyForm(b.dataset.applyType) }
   if (b.dataset.jump === 'match') { tab('match'); showSeg('mx', 'mx-', 'new') }
 });
-['다음 수업 강의실 어디야?', '원흥관 가는 길 알려줘', '거기서 시험시간 연장 신청할 수 있어?', '여기 어디야', '같이 갈 사람이 필요해', '엘리베이터 고장 제보할래'].forEach(c => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = c; b.onclick = () => ask(c); $('chips').append(b) });
+['다음 수업 강의실 어디야?', '명진관 가는 길 알려줘', '거기 엘리베이터 있어?', '시험시간 연장 어떻게 신청해?', '여기 어디야', '같이 갈 사람이 필요해'].forEach(c => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = c; b.onclick = () => ask(c); $('chips').append(b) });
 const ask = (q, box) => followUp(q) ? (addMsg(box || ($('v-support').classList.contains('on') ? 'supChat' : 'chat'), 'u', esc(q)), afterReply(Promise.resolve())) : assist(q, box);
 $('askForm').onsubmit = e => { e.preventDefault(); ask($('askIn').value, 'chat'); $('askIn').value = '' };
 
 /* 음성 입력: 어느 화면에서나 스페이스 바 또는 마이크 버튼. 연속 대화를 켜면 답을 다 읽은 뒤 다시 듣는다 */
 let rec = null, listening = false, heardTxt = '', convo = store.get('convo', false);
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-function setMic(on) { listening = on; for (const id of ['micBtn', 'asstFab']) { $(id).classList.toggle('live', on); $(id).setAttribute('aria-label', on ? '말하기 멈추기' : '베프에게 말하기') } }
+function setMic(on) { $('micLab').textContent = on ? '듣고 있어요. 다시 누르면 보내요' : '눌러서 말하기'; listening = on; for (const id of ['micBtn', 'asstFab']) { $(id).classList.toggle('live', on); $(id).setAttribute('aria-label', on ? '말하기 멈추기' : '베프에게 말하기') } }
 function setConvo(v) { convo = v; store.set('convo', v); $('convoBtn').setAttribute('aria-pressed', v); $('convoBtn').textContent = v ? '연속 대화 켬' : '연속 대화 끔'; if (!v && listening) rec?.stop() }
-const heard = t => { $('heard').textContent = t; if (!$('v-map').classList.contains('on') && t) toast(t) };
+const heard = t => { $('heard').textContent = t; if (!$('v-assist').classList.contains('on') && t) toast(t) };
 function micStart() {
   if (listening) return; heardTxt = '';
   if (!SR) { heard('이 브라우저는 음성 인식을 지원하지 않아요. 입력창을 써 주세요.'); return }
@@ -536,7 +509,6 @@ $('certPrint').onclick = () => print();
 
 /* ================= 지원: RAG 챗봇 · 빠른 신청 ================= */
 $('qa').innerHTML = QA.map(([t, s]) => `<button data-apply-type="${t}">${t}<small>${s}</small></button>`).join('');
-$('supForm').onsubmit = e => { e.preventDefault(); ask($('supIn').value, 'supChat'); $('supIn').value = '' };
 function applyForm(type) {
   const c = todayTT();
   addMsg('supChat', 'a', `<b>${esc(type)} 신청</b><form class="f" data-apform="${esc(type)}" style="margin-top:8px">
@@ -579,7 +551,6 @@ function renderSup() {
   const mine = supports.filter(s => s.student === user?.name);
   $('supMine').innerHTML = mine.map(s => `<div class="mc"><div class="top"><span class="cat">${esc(s.type)}</span><span class="status ${esc(s.status.split(' ')[0])}">${esc(s.status)}</span><span class="note">${ago(s.t)}</span></div><b>${esc(s.course)}</b><div>${esc(s.detail)}</div>${s.reply ? `<div class="card" style="margin-top:6px"><b>센터 답변</b><div>${esc(s.reply)}</div></div>` : ''}</div>`).join('') || '<div class="empty">아직 신청이 없어요. 챗봇이나 빠른 신청으로 시작해 보세요</div>';
 }
-['시험시간 연장 어떻게 신청해요?', '수업 PPT를 미리 받을 수 있나요?', '교수님 말씀이 잘 안 들려요', '도우미 활동하면 봉사시간 인정돼요?'].forEach(c => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = c; b.onclick = () => ask(c, 'supChat'); $('sx-chat').insertBefore(b, $('supChat')) });
 
 /* ================= 프로필 ================= */
 function renderProfile() {
@@ -632,7 +603,7 @@ addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
   const i = '12345'.indexOf(e.key); if (i >= 0) return tab(VIEWS[i]);
   if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); micToggle() }
-  else if ((e.key === 'c' || e.key === 'C') && !$('mt-eye').hidden) $('snap').click();
+  else if ((e.key === 'c' || e.key === 'C') && $('v-eye').classList.contains('on')) $('snap').click();
   else if (e.key === 'n' || e.key === 'N') goStep(stepIdx + 1);
   else if (e.key === 'r' || e.key === 'R') say(voice.last);
   else if (e.key === 'Escape') hush();
@@ -645,10 +616,9 @@ onBus(ev => {
 function renderAll() { syncHeader(); renderHome(); renderReps(); fillForm(); renderMatch(); renderSup(); renderProfile(); map.reports = reports; map.sos = sos; map.blocks = blocks(); map.draw() }
 
 renderAll();
-const h0 = location.hash.slice(1); if (VIEWS.includes(h0)) tab(h0);
+const h0 = location.hash.slice(1); tab(VIEWS.includes(h0) ? h0 : 'assist');
 if (!user) openLogin();
 addMsg('chat', 'a', `<div>베프예요. 가고 싶은 곳, 지원 제도, 제보를 말로 물어보세요. 고장 난 엘리베이터와 공사 구간은 피해서 경로를 계산하고, 걸어가는 동안 위치를 따라가며 안내해요.</div><div class="meta">스페이스 바: 마이크 · N: 다음 안내 · R: 다시 듣기 · "여기 어디야", "다음", "그만"</div>`);
-addMsg('supChat', 'a', `<div>지도 탭의 비서와 같은 베프예요. 앞에서 한 대화를 이어서 물어도 돼요. 시험 편의, 강의자료, 보조기기, 속기·수어통역, 이동 지원을 물어보세요. 규정을 찾아 답하고 신청서와 교수님께 보낼 이메일 초안까지 만들어 드려요.</div>`);
 AI.init().then(syncHeader);
 initMap().then(() => { if (ROUTE) map.draw() });
 loadFac();
