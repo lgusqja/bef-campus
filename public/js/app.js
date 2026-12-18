@@ -138,7 +138,7 @@ function finishLogin() {
     store.set(ttKey(),TT);
     if(store.get(ttKey(),null)) localStorage.removeItem('bef.timetable.guest');
   }
-  setUser(user); switchAccount(); voice.set(user.type !== 'deaf'); syncVoice(); $('login').close(); syncHeader(); renderAll(); syncV(); say(`${user.name}님, 베프캠퍼스에 오신 걸 환영해요.` + (user.type === 'blind' ? ' 화면 어디든 누른 채로 말하고, 다 말하면 손을 떼세요. 뭐 할 수 있어, 라고 물으면 할 수 있는 일을 알려 드려요.' : '')) }
+  setUser(user); switchAccount(); voice.set(user.type !== 'deaf'); syncVoice(); $('login').close(); syncHeader(); renderAll(); syncV(); say(`${user.name}님, 베프캠퍼스에 오신 걸 환영해요.` + (user.type === 'blind' ? ' 누른 채로 말하고 손을 떼세요.' : '')) }
 
 /* ================= 홈 ================= */
 const ICON = {
@@ -310,10 +310,10 @@ const QA = [['시험시간 연장', '시험 2주 전까지'], ['강의자료 사
    어느 화면에서나 뜨는 마이크 버튼이 모두 같은 비서와 같은 대화 기록(HIST)을 쓴다. */
 const SYS_ASSIST = () => `너는 동국대학교 서울캠퍼스 장애학생을 돕는 음성 비서 "베프"다. 길 안내, 편의지원 행정 안내, 배리어 제보, 동행 매칭, 긴급 호출을 한 대화에서 처리한다.
 규칙:
-- 답은 ${user?.type === 'deaf' ? '화면에 글로 보인다' : '소리로 읽힌다'}. 2~4문장, 짧고 구체적으로. 최근 대화를 이어받아 "거기", "그 건물" 같은 말을 이해한다.
+- 답은 ${user?.type === 'deaf' ? '화면에 글로 보인다. 2~3문장' : '소리로 읽힌다. 1~2문장, 꼭 필요한 사실만'}. 인사, 맞장구, "도와드릴게요", 되묻기 없이 바로 답한다. 최근 대화를 이어받아 "거기", "그 건물" 같은 말을 이해한다.
 - 지금 어디 있는지 묻는 말(여기 어디야, 내 위치 알려 줘, GPS로 어디인지)은 intent를 where로 한다. 앱이 GPS로 답한다.
 - intent는 하나만 고른다: navigate(어디로 가고 싶다) | info(건물·시설 정보) | support(시험 편의, 강의자료, 보조기기, 속기·수어, 이동 지원, 장학, 봉사시간 등 제도·행정 질문) | report(고장·공사·막힌 길 제보) | where(여기가 어딘지 모르겠다) | match(이동 동행·대필 같은 도움이 필요하다) | together(축제, 공연, 특강 같은 학교 행사에 가고 싶다) | sos(위급하다) | other.
-- navigate, info: 목적지는 장소 목록의 id에서만 고른다. 경로를 자세히 설명하지 않는다(앱이 실제 지도로 계산한다). 목적지 정보와 주의 사항만 말한다. 통제(고장·공사)가 목적지나 가는 길에 관련되면 반드시 경고한다.
+- navigate, info: 목적지는 장소 목록의 id에서만 고른다. 경로를 설명하지 않는다(앱이 실제 지도로 계산하고 거리와 첫 안내를 바로 읽는다). navigate의 reply는 목적지 주의 사항이 있을 때만 한 문장, 없으면 빈 문자열이다. 통제(고장·공사)가 목적지나 가는 길에 관련되면 반드시 경고한다.
 - support: 반드시 [검색된 문서] 안의 내용만 근거로 답한다. 문서에 없는 기한, 금액, 연락처는 지어내지 않고 "센터 확인이 필요해요"라고 말한다. "학교 절차" 문서는 예시 규정일 수 있으니 최종 확인은 센터에서 한다고 한 번만 짧게 덧붙인다. 해야 할 일을 steps에, 신청이 필요한 제도면 apply에 신청 종류(${QA.map(q => q[0]).join(', ')} 중 하나)를, 근거로 쓴 문서 id를 cite에 넣는다.
 - 층을 말하면(예: 신공학관 5층) 장소 정보의 엘리베이터 운행 층을 보고 어느 엘리베이터를 타야 하는지, 타면 안 되는 엘리베이터는 무엇인지 알려 준다. 건물 사이 실내 연결이 도움이 되면 알려 주되, 계단 연결은 휠체어·보행 보조 사용자에게 권하지 않는다.
 - 장소 정보와 실내 동선 메모를 그대로 읽지 않는다. 질문에 필요한 것만 골라 사용자 상황(프로필, 출발 층, 도착 층)에 맞는 행동 순서로 바꿔 말한다. [앱이 계산한 층 이동 방법]이 있으면 그 내용을 따르고 어긋나게 말하지 않는다. 그 안의 outdoor가 true면 intent는 navigate, false면 info로 한다.
@@ -388,6 +388,40 @@ function showRoute(R, card) {
     if(PENDING?.card===routeCard) PENDING=null;
   }
   ROUTE = R; stepIdx = -1; routeCard = card; map.route = R; map.stepAt = null; map.dest = R?.dest || map.dest; const box = card?.querySelector('.go-route'); if (box) box.innerHTML = routeHTML(R); if (R && !R.fail) map.fitRoute(R); else map.draw() }
+/* 말로 읽는 길 안내는 짧게: 거리·시간, 있을 때만 계단·차도 수, 그리고 지금 할 행동 하나 */
+const meters = t => String(t).replace(/(\d+)m 이동/g, '$1미터').replace(/(\d+)\s?m(?![a-z])/g, '$1미터');
+const spokenRoute = R => !R ? '' : R.fail ? routeSummary(R) + '.' : `${R.dest.name}${R.partial ? ' 근처' : ''}까지 ${Math.max(5, Math.round(R.total / 5) * 5)}미터, ${R.min}분.${R.nSteps ? ` 계단 ${R.nSteps}곳.` : ''}${R.nRoad ? ` 차도 ${R.nRoad}곳.` : ''}`;
+/* 첫 단계는 앞 단계가 없어 "출발해서"로만 나오므로 경로 방향을 방위로 바꿔 말한다 */
+const COMPASS = ['북쪽', '북동쪽', '동쪽', '남동쪽', '남쪽', '남서쪽', '서쪽', '북서쪽'];
+function spokenStep(s, R = ROUTE, i = R?.steps.indexOf(s)) {
+  let t = String(s?.t || '');
+  const nx = R?.steps[i + 1];
+  if (i === 0 && nx && s.at && nx.at) { const deg = (Math.atan2((nx.at[1] - s.at[1]) * Math.cos(s.at[0] * Math.PI / 180), nx.at[0] - s.at[0]) * 180 / Math.PI + 360) % 360; t = t.replace(/^출발해서/, COMPASS[Math.round(deg / 45) % 8] + '으로') }
+  return meters(t);
+}
+/* 위치를 잠깐(최대 2.5초) 기다려 GPS로 출발점을 잡는다. 시각장애 학생은 고른 건물보다 현재 위치를 먼저 쓴다 */
+async function gpsFix(ms = 2500) {
+  if (!navigator.geolocation) return false;
+  if (vOn()) manualStart = false;
+  if (manualStart) return false;
+  startGPS(true);
+  for (let t = 0; t < ms && gpsOn && !(GPS && gpsAcc <= 60); t += 200) await new Promise(r => setTimeout(r, 200));
+  const ok = !!GPS && gpsAcc <= 60;
+  if (ok) $('startSel').value = 'gps';
+  return ok;
+}
+/* 가고 싶은 곳이 정해지면 "시작"을 기다리지 않고 바로 GPS로 따라가며 안내한다.
+   위치를 못 잡으면 고른 출발점에서 시작하고, GPS가 잡히는 대로 경로를 벗어난 것으로 보고 현재 위치에서 다시 찾는다 */
+async function guideTo(p, card, lead = '') {
+  navStop(); map.dest = p;
+  if (!OSM) await mapReady;
+  const live = await gpsFix();
+  const origin = live ? '' : (PL[$('startSel').value] || PL.newEng).name;
+  const R = route(p); showRoute(R, card);
+  if (!R || R.fail) return { R, text: `${lead} ${spokenRoute(R)}`.trim() };
+  navStart(card, false, true);
+  return { R, live, text: `${lead} ${spokenRoute(R)}${origin ? ` 위치를 못 잡아 ${origin}에서 출발해요.` : ''} ${spokenStep(R.steps[0], R, 0)}`.replace(/\s+/g, ' ').trim() };
+}
 function navTo(p) {
   if (!p) return; tab('assist'); navStop(); wayReady.then(w => w?.to(p.name));
   const card = addMsg('chat', 'a', `<div>${esc(p.name)}으로 안내할게요.</div><div class="go"><b>${esc(p.name)}까지 길 안내</b><div class="go-route"></div></div>`);
@@ -413,11 +447,8 @@ async function classReply(c, navigate, question) {
   const dest=PL[c.p];
   if(!dest) return tell(intro+' 내 시간표에서 이 수업의 건물을 먼저 선택해 주세요.',true);
   navStop();
-  if(!manualStart) startGPS(true);
   if(!OSM) await mapReady;
-  if(!manualStart && gpsOn && !GPS) {
-    for(let i=0;i<10 && gpsOn && !GPS;i++) await new Promise(resolve=>setTimeout(resolve,150));
-  }
+  await gpsFix();
   if(!dest.ll) return tell(intro+' 지도에서 이 건물의 위치를 확인할 수 없어요.');
   const R=route(dest);
   if(!R || R.fail) return tell(intro+' 현재 출발점에서 연결되는 경로를 찾지 못했어요. 출발지를 확인해 주세요.');
@@ -429,9 +460,9 @@ async function classReply(c, navigate, question) {
   PENDING={kind:'nav',card};
   HIST=[...HIST,{q:question||'수업 길 안내',a:intro,dest:c.p}].slice(-6);
   card.scrollIntoView({block:'start'});
-  const summary=R.partial||R.through||R.avoided?.length ? routeSummary(R).replace(/(\d+)m/g,'$1미터') : `약 ${Math.round(R.total)}미터, ${R.min}분 걸려요.${R.nSteps?' 계단이 있어요.':''}${R.nRoad?' 차도를 지나요.':''}`;
-  const prompt = GPS && gpsAcc<=60 ? '출발하려면 시작이라고 말해 주세요.' : '미리 보려면 미리 보기라고 말해 주세요.';
-  return say(`${intro} ${note} ${summary} ${prompt}`);
+  // 위치가 잡혀 있으면 묻지 않고 바로 GPS로 따라가며 안내한다. 못 잡았으면 미리 보기만 권한다
+  if(GPS && gpsAcc<=60 && $('startSel').value==='gps') { navStart(card,false,true); return say(`${intro} ${spokenRoute(R)} ${spokenStep(ROUTE.steps[0],ROUTE,0)}`) }
+  return say(`${intro} ${spokenRoute(R)} 위치를 못 잡았어요. 미리 들으려면 미리 보기라고 말하세요.`);
 }
 /* 모델을 부르지 않고 바로 처리하는 짧은 명령 */
 function quickCommand(q) {
@@ -448,13 +479,14 @@ async function whereAmI() {
   const box = $('v-support').classList.contains('on') ? 'supChat' : 'chat';
   let ll = (NAV.on && POS) || GPS;
   if (!ll && navigator.geolocation) { startGPS(true); for (let i = 0; i < 12 && !GPS; i++) await new Promise(r => setTimeout(r, 400)); ll = GPS }
-  let text, cam = false;
+  let text, cam = false, brief = '';
   if (ll) {
     const near = PLACES.filter(p => p.ll).map(p => ({ p, d: Math.round(dist(p.ll, ll)) })).sort((a, b) => a.d - b.d);
     const [a, b] = near, acc = gpsAcc && !NAV.sim ? ` 위치 오차는 약 ${gpsAcc}m예요.` : '';
     const bp = buildingAt(ll, NAV.sim ? 8 : Math.min(Math.max(gpsAcc, 10), 40));
     if (bp) { text = bp.inside ? `지금 ${bp.place.name} 안에 있는 것으로 보여요.` : `지금 ${bp.place.name} 바로 옆(약 ${Math.max(5, Math.round(bp.d / 5) * 5)}m)이에요.`; if (a.p === bp.place) near.shift() }
     else text = `지금 ${a.p.name}에서 약 ${Math.round(a.d / 5) * 5}m 떨어진 곳이에요.`;
+    brief = text + (gpsAcc > 40 && !NAV.sim ? ' 오차가 커요.' : '');
     const nx = bp ? near[0] : b; if (nx && nx.d < 120) text += ` ${bp ? '가까운' : '다음으로 가까운'} 건물은 ${nx.p.name}(약 ${Math.round(nx.d / 5) * 5}m)이에요.`;
     text += acc + (gpsAcc > 40 ? ' 오차가 커서 정확하지 않을 수 있어요. 간판을 찍어 확인할 수도 있어요.' : '');
     cam = gpsAcc > 40; map.me = ll; map.meAcc = NAV.sim ? 0 : gpsAcc; map.focus(ll, .35);
@@ -462,7 +494,7 @@ async function whereAmI() {
   } else { text = `위치를 잡지 못했어요. 실내이거나 위치 권한이 꺼져 있을 수 있어요. 지금은 ${PL[$('startSel').value]?.name || '신공학관'}을 출발점으로 쓰고 있어요.`; }
   addMsg(box, 'a', `<div>${esc(text)}</div>`);
   HIST = [...HIST, { q: '여기 어디야', a: text }].slice(-6);
-  afterReply(say(text));
+  afterReply(say(meters(brief || '위치를 잡지 못했어요.')));
 }
 function openWhere() { tab('eye'); setCamMode('where'); say('여기 어디야 모드예요. 건물 간판이나 안내판이 보이게 찍어 주세요.').then(() => { if (stream) $('snap').click() }) }
 async function assist(q, box) {
@@ -497,12 +529,20 @@ async function assist(q, box) {
   if (out.intent === 'together') h += `<div class="row" style="margin-top:8px"><button class="btn y sm" data-jump="together">함께하기 열기</button></div>`;
   if (used === 'demo') h += `<div class="meta">AI 연결이 끊겨 기본 응답으로 답했어요</div>`;
   const card = addMsg(box, 'a', h);
-  let R = null;
-  if (nav) { navStop(); map.dest = p; R = route(p); showRoute(R, card); if (R && !R.fail) pipe([...lastPipe, { t: '통제 지점 반영', d: blocks().map(b => b.label).join(', ') || '없음', st: 'done' }, { t: '실제 지도로 경로 계산', d: routeSummary(R), st: 'done' }]) }
-  else if (out.intent === 'info' && p) { map.dest = p; map.focus(p.ll) }
-  const fact = nav && prof().mode === 'wheel' ? accessFor(p.id).filter(a => a.sev >= 2).map(a => a.text).join(' ') : '';
-  const done = say(out.reply + (fact && !out.reply.includes('엘리베이터') ? ' 참고로 ' + fact : '') + (R && !R.fail ? ' ' + routeSummary(R) + '. 안내를 시작하려면 "시작"이라고 말하세요.' : '') + (sup && out.apply ? ' 신청서를 만들려면 "신청서 만들어 줘"라고 말하세요.' : ''));
-  PENDING = R && !R.fail ? { kind: 'nav', card } : sup && out.apply ? { kind: 'apply', type: out.apply } : null;
+  let done;
+  if (nav) {
+    /* 가고 싶은 곳을 말하면 묻지 않고 바로 GPS로 따라가며 안내한다. 말은 지금 막힌 곳(고장·공사 등, 있을 때만), 거리·시간, 첫 행동만 */
+    const fact = prof().mode === 'wheel' ? accessFor(p.id).filter(a => a.sev >= 2).map(a => a.text).join(' ') : '';
+    const lead = [plan ? out.reply : (out.warnings || []).find(w => /고장|공사|통제|막혀|막힌|폐쇄|우회|점검|침수|결빙/.test(w)), fact && !String(out.reply).includes('엘리베이터') ? fact : ''].filter(Boolean).map(t => String(t).trim().replace(/[.。]*$/, '.')).join(' ');
+    const { R, live, text } = await guideTo(p, card, lead);
+    if (R && !R.fail) pipe([...lastPipe, { t: '통제 지점 반영', d: blocks().map(b => b.label).join(', ') || '없음', st: 'done' }, { t: '실제 지도로 경로 계산', d: routeSummary(R), st: 'done' }, { t: '안내 시작', d: live ? `GPS로 따라가기 (오차 약 ${gpsAcc}m)` : '위치를 못 잡아 고른 출발점에서 시작', st: 'done' }]);
+    done = say(text);
+    PENDING = null;
+  } else {
+    if (out.intent === 'info' && p) { map.dest = p; map.focus(p.ll) }
+    done = say(meters(out.reply) + (sup && out.apply ? ' 신청서 만들까요?' : ''));
+    PENDING = sup && out.apply ? { kind: 'apply', type: out.apply } : null;
+  }
   if (out.intent === 'report') { tab('report'); $('repText').value = q; if (p) $('repPlace').value = p.id }
   if (out.intent === 'sos') $('sosBtn').click();
   afterReply(done);
@@ -520,7 +560,7 @@ function followUp(q) {
   return false;
 }
 const askSupport = q => assist(q, 'supChat');
-function goStep(i, quiet) { if (!ROUTE || ROUTE.fail) return; stepIdx = Math.max(0, Math.min(ROUTE.steps.length - 1, i)); routeCard?.querySelectorAll('.route li').forEach(li => { const on = +li.dataset.i === stepIdx; li.classList.toggle('cur', on); if (on) li.scrollIntoView({ block: 'nearest' }) }); const s = ROUTE.steps[stepIdx]; map.stepAt = s.at; map.draw(); if (!quiet) say(`${stepIdx + 1}단계. ${s.t}`) }
+function goStep(i, quiet) { if (!ROUTE || ROUTE.fail) return; stepIdx = Math.max(0, Math.min(ROUTE.steps.length - 1, i)); routeCard?.querySelectorAll('.route li').forEach(li => { const on = +li.dataset.i === stepIdx; li.classList.toggle('cur', on); if (on) li.scrollIntoView({ block: 'nearest' }) }); const s = ROUTE.steps[stepIdx]; map.stepAt = s.at; map.draw(); if (!quiet) say(spokenStep(s, ROUTE, stepIdx)) }
 
 /* ---------- 실시간 위치 따라가기 ----------
    GPS(또는 미리 걸어 보기) 위치가 들어올 때마다: 다음 안내 지점 10m 안이면 자동으로 다음 단계,
@@ -528,7 +568,7 @@ function goStep(i, quiet) { if (!ROUTE || ROUTE.fail) return; stepIdx = Math.max
 const NAV = { on: false, sim: null, off: 0, pts: null, seg: 0, t: 0 };
 let POS = null;
 const navStat = t => { const el = routeCard?.querySelector('.navstat'); if (el) el.textContent = t };
-function navStart(card, sim) {
+function navStart(card, sim, quiet) {
   if (!ROUTE || ROUTE.fail) return;
   if(card?.dataset.classRoom && !sim) {
     startGPS(true);
@@ -545,8 +585,8 @@ function navStart(card, sim) {
   PENDING=null;
   navStop(); routeCard = card; NAV.on = true; NAV.off = 0; map.meLabel = '현재 위치'; POS = ROUTE.start; map.me = POS;
   if (sim) { simReset(); NAV.sim = setInterval(simTick, 500); navStat('미리 걸어 보는 중: 경로를 따라 위치가 움직여요') }
-  else { $('startSel').value = 'gps'; startGPS(); navStat('GPS로 위치를 따라가는 중이에요. 화면을 켜 두세요') }
-  goStep(0);
+  else { $('startSel').value = 'gps'; startGPS(quiet); navStat('GPS로 위치를 따라가는 중이에요. 화면을 켜 두세요') }
+  goStep(0, quiet);
 }
 function navStop() { if (!NAV.on) return; NAV.on = false; clearInterval(NAV.sim); NAV.sim = null; map.meLabel = '출발'; navStat('안내를 끝냈어요'); POS = null; map.me = startLL(); map.draw() }
 function simReset() { NAV.pts = routePoints(ROUTE); NAV.seg = 0; NAV.t = 0 }
@@ -560,8 +600,8 @@ function onPos(ll) {
   POS = ll; map.me = ll; map.meAcc = NAV.sim ? 0 : gpsAcc;
   if (!NAV.on || !ROUTE || ROUTE.fail) return map.draw();
   const left = Math.round(dist(ll, ROUTE.end));
-  if (left < 12) { goStep(ROUTE.steps.length - 1, true); const name = ROUTE.dest.name; navStop(); say(`${name}에 도착했어요.${routeCard?.dataset.classRoom?' 수업 장소는 '+routeCard.dataset.classRoom+'입니다.':''} 입구를 확인하려면 "여기 어디야"라고 말하세요.`); return }
-  if (offRoute(ROUTE, ll) > 30) { if (++NAV.off >= 2) { NAV.off = 0; return reroute('경로를 벗어나서 현재 위치에서 다시 계산했어요.') } } else NAV.off = 0;
+  if (left < 12) { goStep(ROUTE.steps.length - 1, true); const name = ROUTE.dest.name; navStop(); say(`${name}에 도착했어요.${routeCard?.dataset.classRoom?' 수업 장소는 '+routeCard.dataset.classRoom+'입니다.':''}`); return }
+  if (offRoute(ROUTE, ll) > 30) { if (++NAV.off >= 2) { NAV.off = 0; return reroute('길을 벗어나 다시 찾았어요.') } } else NAV.off = 0;
   for (let i = ROUTE.steps.length - 2; i > stepIdx; i--) if (dist(ll, ROUTE.steps[i].at) < 10) { goStep(i); break }
   navStat(`${NAV.sim ? '미리 걸어 보기' : 'GPS'} 추적 중 · 도착까지 직선 ${left}m`); map.draw();
 }
@@ -569,7 +609,7 @@ function reroute(msg) {
   if (!ROUTE || ROUTE.fail) return; const was = NAV.on, sim = !!NAV.sim, card = routeCard;
   const R = route(ROUTE.dest, ROUTE.mode); showRoute(R, card);
   if (was && R && !R.fail) { if (sim) simReset(); goStep(0, true) }
-  say(`${msg} ${routeSummary(R)}`); toast(msg);
+  say(was && R && !R.fail ? `${msg} ${spokenStep(R.steps[0], R, 0)}` : `${msg} ${spokenRoute(R)}`); toast(msg);
 }
 /* 제보나 학교 통제가 바뀌면 지금 경로를 다시 확인하고, 달라졌으면 바꿔서 알려 준다 */
 function recheckRoute() {
@@ -766,7 +806,7 @@ function vSupNext(d) {
     return '신청서와 교수님께 보낼 메일 초안을 만들어 센터에 냈어요. 센터가 확인하면 진행 상황을 알려 드릴게요.';
   });
 }
-const V_HELP = '말로 할 수 있는 일이에요. 하나, 길 안내. 다음 강의실까지 안내해 줘. 둘, 도움 요청. 내일 두 시에 도서관 같이 갈 사람 구해 줘. 셋, 행사. 이번 주 행사 뭐 있어. 넷, 내 요청 어떻게 됐어. 다섯, 완료 확인. 여섯, 제보. 신공학관 엘리베이터 고장 났어 제보해 줘. 일곱, 편의지원. 시험시간 연장 신청해 줘. 여기가 어디야, 다시 말해 줘, 그만, 도 돼요. 위급하면 살려 줘 라고 말하세요.';
+const V_HELP = '길 안내는 중앙도서관 가는 길, 처럼 말하세요. 도움 요청, 행사, 내 요청 확인, 완료 확인, 제보, 편의지원 신청도 말로 돼요. 위급하면 살려 줘.';
 
 /* 말 한마디를 받아 위 기능 가운데 하나로 보낸다. 해당하는 게 없으면 false(기존 비서가 길 안내·질문을 맡는다) */
 function vAct(q) {
