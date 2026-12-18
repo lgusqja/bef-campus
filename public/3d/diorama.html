@@ -149,7 +149,8 @@ body.way-open #legend{display:none!important}
 /* Embedded in the BEF Campus page: its own panel takes over wayfinding, so keep
    only the map controls here and dress them like that site's flat warm cards. */
 body.embed #way,body.embed .clock,body.embed #hide-ui,body.embed #info,body.embed #legend,
-body.embed .actions,body.embed nav,body.embed #routes{display:none!important}
+body.embed .actions,body.embed nav{display:none!important}
+body.embed.routing #legend{display:flex!important;top:var(--pad)!important;bottom:auto!important;padding:6px 12px;font-size:13px;gap:12px}
 body.embed .glass{background:#fff;backdrop-filter:none;box-shadow:0 0 0 1px #f0e2d4,0 6px 16px -8px #35180d33}
 body.embed .icon{width:42px;height:42px}
 body.embed .side{gap:8px}
@@ -167,7 +168,6 @@ body.embed .scale{bottom:var(--pad)!important}
 <div class="way-modes" role="radiogroup" aria-label="이동 유형">
 <button role="radio" aria-checked="true" data-mode="normal"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m9 21 2.5-6.5L14 17v4m-6-9 2.5-4h3.5l2.5 4.5 2.5 1M10.5 8 9 13"/></svg>일반</button>
 <button role="radio" aria-checked="false" data-mode="wheel" aria-label="휠체어·유아차"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="4" r="2"/><path d="M10 7v6h6l3 6M10 10h5"/><path d="M7.5 10.5a6 6 0 1 0 8.2 7.4"/></svg>휠체어</button>
-<button role="radio" aria-checked="false" data-mode="senior" aria-label="보행약자(노인·임산부·목발)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="4" r="2"/><path d="m9 21 1.5-6L13 17v4m-5-9 2-4h3l2 4M16 11v10"/></svg>보행약자</button>
 <button role="radio" aria-checked="false" data-mode="blind" aria-label="시각장애인"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="4" r="2"/><path d="m8 21 2-7 2 3v4m-4-8 1.5-5h2.5l3 5M14 11l5 10"/></svg>시각</button>
 <button role="radio" aria-checked="false" data-mode="deaf" aria-label="청각장애인"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9a5 5 0 0 1 10 0c0 3-3 3.5-3 6a3 3 0 0 1-5.5 1.6M10 9.5a2 2 0 0 1 4 0M4 4l16 16"/></svg>청각</button>
 </div>
@@ -315,7 +315,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <p>오른쪽 눈 버튼을 누르면 선택한 장소에서 주변을 둘러볼 수 있어요. 드래그로 시선을 돌리고 휠이나 두 손가락으로 확대하세요. 다시 누르면 모형으로 돌아옵니다.</p>
 <p>오른쪽 위치 버튼을 누르면 휴대폰의 현재 위치가 파란 점으로, 바라보는 방향이 부채꼴로 표시돼요. 한 번 더 누르면 휴대폰을 돌리는 대로 모형도 같이 돌고, 다시 누르면 꺼집니다. 위치를 켠 채 눈 버튼을 누르면 지금 서 있는 자리에서 바라보는 쪽 풍경을 볼 수 있어요. 위치는 휴대폰 안에서만 쓰이고 어디에도 보내지 않아요.</p>
 <p>오른쪽 위 U 버튼이나 키보드의 U 키로 화면의 메뉴와 표시를 모두 숨길 수 있어요. U 키를 다시 누르거나 화면을 한 번 누르면 돌아옵니다.</p>
-<p>왼쪽 위 길찾기에서 출발지와 도착지를 고르면 가장 알맞은 길이 주황색으로, 그중 계단 구간은 노란색으로 표시돼요. 지도에서 장소 말풍선을 누르면 출발지, 다시 누르면 도착지로 바로 정해져요. 일반·휠체어·보행약자·시각·청각 중 이동 유형을 고르면 평균 보행 속도로 시간을 계산하고, 휠체어는 계단을 지나지 않고 완만한 비탈과 건물 엘리베이터를 쓰며, 시각장애인은 계단·차도·꺾이는 곳을, 청각장애인은 차도를. 내 위치에서 출발하면 걸어가는 동안 다음 안내를 알려 주고, 길을 벗어나면 다시 찾고, 도착하면 알려 줘요. 미리보기를 누르면 카메라가 경로를 따라 미리 이동해 봐요(화면을 끌면 멈춰요). 단계별 안내를 누르면 그 위치로 이동하고, 음성 안내로 들을 수도 있어요. 소요 시간은 추정치예요.</p>
+<p>왼쪽 위 길찾기에서 출발지와 도착지를 고르면 가장 알맞은 길이 주황색으로, 그중 계단 구간은 노란색으로 표시돼요. 지도에서 장소 말풍선을 누르면 출발지, 다시 누르면 도착지로 바로 정해져요. 일반·휠체어·시각·청각 중 이동 유형을 고르면 평균 보행 속도로 시간을 계산하고, 휠체어는 계단을 지나지 않고 완만한 비탈과 건물 엘리베이터를 쓰며, 시각장애인은 계단·차도·꺾이는 곳을, 청각장애인은 차도를 되도록 피해요. 내 위치에서 출발하면 걸어가는 동안 다음 안내를 알려 주고, 길을 벗어나면 다시 찾고, 도착하면 알려 줘요. 미리보기를 누르면 카메라가 경로를 따라 미리 이동해 봐요(화면을 끌면 멈춰요). 단계별 안내를 누르면 그 위치로 이동하고, 음성 안내로 들을 수도 있어요. 소요 시간은 추정치예요.</p>
 <p>오른쪽 경로 버튼을 누르면 현재 시점에서 교내 보행로는 밝은 초록색, 계단은 노란색, 차도는 진한 초록색으로 보여요. 다시 누르면 원래 색으로 돌아옵니다. 모형 속 연결을 표현한 것으로 실제 통행 안내와 다를 수 있어요.</p>
 <p>시간 막대를 움직여 빛의 변화를 살펴보세요. 저녁 6시부터 연등과 가로등이 켜지고 아침 6시에 꺼집니다. 재생하면 2분 동안 하루가 흐릅니다. 조형물 근접 시점에서는 연등을 숨깁니다. 오른쪽 아래 연등 버튼으로 다시 표시할 수 있어요.</p>
 <small>건물 형태와 지형, 조명은 디오라마에 맞게 재구성했습니다. 실제 점등 일정과는 다를 수 있습니다.<br>

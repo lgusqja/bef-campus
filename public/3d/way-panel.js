@@ -9,7 +9,6 @@ const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 const ICON = {
   normal: svg('<circle cx="13" cy="4" r="2"/><path d="m9 21 2-6 3 2v4M7 12l3-4 4 1 3 3M10 8l-1 5"/>'),
   wheel: svg('<circle cx="10" cy="4" r="2"/><path d="M10 7v6h6l2 6"/><path d="M8 10a6 6 0 1 0 7 8"/>'),
-  senior: svg('<circle cx="11" cy="4" r="2"/><path d="m8 21 2-6 3 2v4M8 12l2-4 3 1 2 4M17 11v10"/>'),
   blind: svg('<circle cx="8" cy="4" r="2"/><path d="m6 21 2-6 3 2v4M5 12l3-4 4 2M12 10l8 11"/>'),
   deaf: svg('<path d="M6 9a6 6 0 1 1 10 4.5c-1.5 1.2-2 2-2 3.5a3 3 0 0 1-6 0"/><path d="M10 9a2 2 0 1 1 3 1.7M3 3l18 18"/>'),
   here: svg('<path d="m3 11 18-8-8 18-2-8z"/>'),
@@ -41,9 +40,8 @@ export function mountWay({ box, onFrom } = {}) {
   panel.className = 'dway';
   panel.setAttribute('role', 'region');
   panel.setAttribute('aria-label', '길찾기');
-  // 지도 선 색의 범례라 지도와 같은 색을 쓴다.
   panel.innerHTML = `
-    <div class="dway-key" aria-label="지도 범례"><span><i style="background:#1bce69"></i>도보</span><span><i style="background:#ffc400"></i>계단</span><span><i style="background:#00844b"></i>차도</span><span class="dway-tip">${ICON.map}장소 이름을 누르면 출발 → 도착</span></div>
+    <div class="dway-key"><span class="dway-tip">${ICON.map}장소 이름을 누르면 출발 → 도착</span></div>
     <div class="dway-modes" role="radiogroup" aria-label="이동 유형"></div>
     <div class="dway-route">
       <div class="dway-row from"><i class="dot" aria-hidden="true"></i><label><span>출발</span><select data-k="from"></select></label>
