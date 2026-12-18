@@ -30,6 +30,7 @@
   <button role="tab" data-g="together" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3 3-5 6-5s6 2 6 5M12 20c0-3 3-5 6-5 1.5 0 3 .5 4 1.5"/></svg>행사</button>
   <button role="tab" data-g="help" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-4.5-9.5-9A5 5 0 0 1 12 6.5 5 5 0 0 1 21.5 12C19 16.5 12 21 12 21z"/></svg>도움</button>
   <button role="tab" data-g="way" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></svg>길 찾기</button>
+  <button role="tab" data-g="timetable" aria-label="내 시간표" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 10h18M8 2v4m8-4v4M9 10v11m6-11v11M3 15h18"/></svg>시간표</button>
   <button role="tab" data-g="me" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>내 활동</button>
 </div></nav>
 </div>
@@ -105,12 +106,76 @@
   <div id="mx-mine" hidden><div class="list" id="mMine"></div></div>
 </section>
 
+<section class="view" id="v-volunteer" aria-labelledby="h-volunteer">
+  <h1 id="h-volunteer">교외 봉사</h1>
+  <div class="volHeader">
+    <h2>서울에서 봉사 찾기</h2>
+    <button class="btn alt sm" id="volReset">초기화</button>
+  </div>
+  <p class="note">1365 성인 참여 가능 공고 · 신청 자격과 마감 여부는 원문에서 확인해 주세요.</p>
+  <input type="search" id="volQuery" aria-label="봉사활동 검색" placeholder="활동명, 기관, 장소 검색" maxlength="80">
+  <div id="volFilters" role="group" aria-label="봉사 조건">
+    <button class="chip" data-filter="free" aria-pressed="false">시간표 맞춤</button>
+    <button class="chip" data-filter="jung" aria-pressed="false">중구 등록</button>
+    <button class="chip" data-filter="access" aria-pressed="false">장애인 관련</button>
+    <button class="chip" data-filter="thisWeek" aria-pressed="false">이번 주</button>
+    <button class="chip" data-filter="weekend" aria-pressed="false">주말</button>
+  </div>
+  <p class="note" id="volHint"></p>
+  <p id="volStatus" role="status"></p>
+  <a class="btn sm" id="volSchedule" href="#timetable" hidden>내 시간표 등록</a>
+  <button class="btn sm" id="volRetry" hidden>다시 시도</button>
+  <div class="list" id="volList"></div>
+  <button class="btn alt" id="volMore" hidden>공고 더 보기</button>
+</section>
+
 <section class="view" id="v-support" aria-labelledby="h-support">
   <div class="pagehead"><h1 id="h-support">편의지원</h1></div>
   <div class="qa" id="qa"></div>
   <div class="chat" id="supChat" aria-live="polite"></div>
   <div class="sechead"><h2>내 신청</h2></div>
   <div class="list" id="supMine"></div>
+</section>
+
+<section class="view" id="v-timetable" aria-labelledby="h-timetable">
+  <div class="sheethead"><h1 id="h-timetable">내 시간표</h1><button class="btn alt sm" id="ttAdd">＋ 수업 추가</button></div>
+  <div id="ttNext"></div>
+  <div id="ttTools" class="row">
+    <button class="btn" id="ttPick" aria-describedby="ttPrivacy"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M4 18l5-5 3 3 4-5 5 6"/></svg>이미지로 불러오기</button>
+    <input type="file" id="ttFile" accept="image/*" hidden>
+    <button class="btn alt" id="ttMode" hidden>목록 보기</button>
+  </div>
+  <p class="note" id="ttPrivacy">선택한 사진은 연결된 AI로 전송돼요. 이 브라우저에는 수업 정보만 저장해요.</p>
+  <p id="ttProgress" role="status"></p>
+  <div id="ttReview" hidden>
+    <h2 id="ttCount"></h2>
+    <p>수업을 눌러 시간과 강의실을 확인해 주세요. 건물을 지정해야 길 안내를 받을 수 있어요.</p>
+    <div class="row"><button class="btn" id="ttCommit">시간표 저장</button><button class="btn alt" id="ttDiscard">취소</button></div>
+  </div>
+  <div id="ttList"></div>
+  <p class="note" id="ttHint">“다음 강의실까지 경로 안내해 줘”라고 말해 보세요.</p>
+</section>
+
+<section class="view" id="v-jobs" aria-labelledby="h-jobs">
+  <h1 id="h-jobs">채용정보</h1>
+  <div class="volHeader">
+    <h2>장애인 채용 공고</h2>
+    <button class="btn alt sm" id="jobReset">초기화</button>
+  </div>
+  <p class="note">한국장애인고용공단 제공 · 지원 방법과 모집 여부는 담당 기관에 확인해 주세요.</p>
+  <div class="jobFilters">
+    <input type="search" id="jobQuery" aria-label="채용 공고 검색" placeholder="직종, 회사, 주소 검색" maxlength="80">
+    <select id="jobRegion" aria-label="사업장 지역"><option value="">전국</option></select>
+    <select id="jobType" aria-label="고용형태">
+      <option value="">모든 고용형태</option><option>시간제</option><option>계약직</option><option>상용직</option>
+    </select>
+    <label><input type="checkbox" id="jobBeginner"> 신입·경력 무관</label>
+    <label><input type="checkbox" id="jobEnv"> 작업환경 정보 있음</label>
+  </div>
+  <p id="jobStatus" role="status"></p>
+  <button id="jobRetry" class="btn sm" hidden>다시 시도</button>
+  <div id="jobList" class="list"></div>
+  <button id="jobMore" class="btn alt" hidden>채용 공고 더 보기</button>
 </section>
 
 <section class="view" id="v-profile" aria-labelledby="h-profile">
@@ -159,6 +224,21 @@
   <p class="note warn" id="inNote" hidden></p>
   <div class="row"><button class="btn y">로그인</button><button type="button" class="btn alt" id="inJoin">회원가입</button></div>
 </form></dialog>
+<dialog id="ttDialog" class="sheet" aria-labelledby="ttTitle">
+  <form id="ttForm" class="dbody">
+    <div class="sheethead"><h2 id="ttTitle">수업 추가</h2><button type="button" class="x" data-close aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <label>과목명<input name="c" type="text" maxlength="80" required></label>
+    <div class="ttTimes">
+      <label>요일<select name="d" required></select></label>
+      <label>시작<input type="time" name="t" required></label>
+      <label>종료<input type="time" name="e" required></label>
+    </div>
+    <label>안내받을 건물<select name="p"></select></label>
+    <label>강의실 또는 장소<input type="text" name="room" maxlength="160" placeholder="예: P301"></label>
+    <p class="note" id="ttError" role="alert"></p>
+    <div class="row"><button class="btn" id="ttSubmit">저장</button><button type="button" class="btn alt" id="ttRoute">길 안내</button><button type="button" class="link" id="ttDelete">삭제</button></div>
+  </form>
+</dialog>
 
 <dialog id="login"><form class="dbody" id="loginForm">
   <div class="sheethead"><h2>회원가입</h2><button type="button" class="x" data-close aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>

@@ -515,3 +515,99 @@ h2.sec{font-size:20px}
 a.link{font-size:13px;color:var(--mute);text-decoration:none}
 .erow.acad .acc:not(.good){background:var(--card);color:var(--mute)}
 #homeAsk{margin-bottom:12px}
+/* 내 시간표 */
+@media(max-width:860px){nav.tabs .hin{grid-template-columns:repeat(6,minmax(0,1fr))}}
+#v-timetable{min-width:0}
+#v-timetable .btn,#ttDialog button{min-height:44px}
+#ttNext{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:18px;padding:20px;background:var(--surface);border-radius:var(--r)}
+#ttNext small{color:var(--brand-text);font-weight:700}
+#ttNext h2{margin:4px 0}
+#ttNext p,#ttHint{color:var(--mute);font-size:15px}
+#ttNext button,#ttTools button{padding:10px 14px;flex:none}
+#ttTools{margin:22px 0 8px;justify-content:space-between}
+#ttTools .alt{background:var(--surface)}
+#ttNext:not([hidden])+#ttTools #ttPick{background:var(--surface);color:var(--ink)}
+#ttProgress:not(:empty),#ttReview{margin:18px 0;color:var(--brand-text);font-weight:600}
+#ttProgress.busy:before{content:'';display:inline-block;width:12px;height:12px;border:2px solid var(--brand);border-right-color:transparent;border-radius:50%;margin-right:8px;animation:ttSpin .8s linear infinite}
+@keyframes ttSpin{to{transform:rotate(360deg)}}
+#ttReview p{font-weight:500;margin:8px 0 12px;color:var(--mute)}
+#ttReview h2{color:var(--ink)}
+#ttHint{margin-top:16px;padding-right:64px}
+.ttEmpty{background:var(--surface);border-radius:var(--r);padding:42px 24px;text-align:center}
+#ttList{margin-top:18px}
+.ttRow{display:flex;width:100%;text-align:left;align-items:center;border:0;border-bottom:1px solid var(--line);gap:12px;font-weight:700;padding:14px 10px;background:transparent}
+.ttRow:hover{background:var(--surface)}
+.ttRow>span:first-child{flex:0 0 96px}
+.ttRow>span:nth-child(2){flex:1}
+.ttRow small{font-weight:500;display:block;color:var(--mute);font-size:14px;font-variant-numeric:tabular-nums}
+.ttRow strong,#ttError,#ttDelete{font-size:14px;color:var(--red)}
+.ttRow>span:last-child{font-size:22px;color:var(--mute)}
+.ttTimes{display:grid;grid-template-columns:1fr 1.3fr 1.3fr;gap:8px}
+.ttTimes input,.ttTimes select{width:100%;min-height:50px;border:0;background:var(--card);border-radius:var(--r-sm);padding:9px 6px;font-size:16px}
+#ttDelete{margin-left:auto}
+#ttError:empty{display:none}
+.ttScroll{overflow:auto;border-radius:var(--r-sm);background:var(--surface)}
+.ttGrid{--hour:76px;display:grid;grid-template-columns:32px repeat(var(--days),minmax(60px,1fr));font-size:14px}
+.ttDay{height:42px;display:grid;place-items:center;border-bottom:1px solid var(--line)}
+.ttDay.today{color:var(--brand-text);background:var(--brand-soft)}
+.ttHours{padding-top:42px}
+.ttHours span{height:var(--hour);display:block;font-size:12px;text-align:center;color:var(--mute)}
+.ttColumn{position:relative;border-left:1px solid var(--line);height:calc(var(--hour)*var(--hours));background:repeating-linear-gradient(to bottom,transparent 0,transparent calc(var(--hour) - 1px),var(--line) calc(var(--hour) - 1px),var(--line) var(--hour))}
+.ttBlock{--tone:var(--brand-text);position:absolute;left:1px;width:calc(100% - 2px);top:calc(var(--hour)*var(--from)/60 + 1px);height:calc(var(--hour)*var(--length)/60 - 2px);text-align:left;display:flex;flex-direction:column;padding:7px 5px;background:color-mix(in srgb,var(--tone) 17%,var(--surface));border:0;border-top:3px solid var(--tone);border-radius:6px;line-height:1.35;overflow:hidden;transition:filter .15s}
+.ttBlock:focus-visible{outline-offset:-3px}
+.ttBlock:hover{filter:brightness(.92)}
+.ttBlock b{word-break:break-all;flex:none}
+.ttBlock span,.ttBlock small{font-size:12px;margin-top:4px;color:var(--tone);font-weight:650}
+.ttBlock small{margin-top:auto}
+.ttBlock.tone1{--tone:var(--blue)}.ttBlock.tone2{--tone:var(--ok)}.ttBlock.tone3{--tone:var(--red)}.ttBlock.tone4{--tone:var(--warn)}
+@media(max-width:520px){
+  .ttGrid{--hour:82px;font-size:13px;grid-template-columns:26px repeat(var(--days),minmax(56px,1fr))}
+  .ttBlock{padding:5px 3px}.ttBlock small{display:none}
+  .ttRow{gap:7px;padding:14px 0}
+  .ttRow>span:first-child{flex-basis:84px}
+  .ttRow small{font-size:13px}
+  #ttTools button{padding:9px 10px;font-size:14px}
+  #ttDialog .dbody{padding:20px 16px}
+}
+
+/* 교외 봉사 */
+.volHeader,#volFilters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.volHeader{justify-content:space-between;margin-bottom:5px}
+#volQuery{display:block;width:100%;padding:13px 16px;margin:18px 0 12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);font-size:16px}
+#volHint{margin-top:10px}
+#volStatus{margin:20px 0 12px;font-weight:600;font-size:14px}
+.volCard{overflow-wrap:anywhere}
+.volCard .top .note{margin-left:auto}
+.volCard .btn{justify-self:start;text-decoration:none;color:var(--brand-text);background:var(--brand-soft)}
+.volFit{font-size:14px;color:var(--ok);font-weight:700}
+#volMore{width:100%;margin-top:16px;background:var(--surface)}
+@media(max-width:560px){
+  body.has-sub #v-match .pagehead{margin:0 0 12px;min-height:0}
+  body.has-sub #v-match .pagehead .btn{width:100%}
+  body:has(#v-match.on,#v-volunteer.on,#v-support.on) .subnav{gap:14px;flex-wrap:wrap}
+  body:has(#v-match.on,#v-volunteer.on,#v-support.on) .subnav button{font-size:clamp(18px,5.8vw,24px);white-space:nowrap}
+  #volFilters{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+  #volFilters .chip{grid-column:span 2;padding:8px 3px;font-size:14px}
+  #volFilters .chip:nth-child(n+4){grid-column:span 3}
+  .volCard .meta{padding-right:48px}
+  .volCard a{scroll-margin-bottom:210px}
+}
+
+/* 내 활동 · 공단 채용정보 */
+.jobFilters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin:18px 0 12px}
+#jobQuery,.jobFilters select{background:var(--surface);border:1px solid var(--line);width:100%;min-height:48px;border-radius:var(--r-sm);padding:10px 12px;font-size:16px}
+#jobQuery{grid-column:1/-1}
+.jobFilters label{display:flex;align-items:center;min-height:44px;cursor:pointer;line-height:1.35}
+.jobFilters input[type=checkbox]{accent-color:var(--brand-text);width:19px;height:19px;margin:0;flex:none}
+#jobStatus{font-weight:600;font-size:14px;margin-bottom:12px}
+.jobCard{overflow-wrap:anywhere}
+.jobCard .top .note{margin-left:auto}
+.jobEnv{color:var(--ok);font-weight:700;font-size:13px}
+.jobCard summary{cursor:pointer;color:var(--brand-text);font-weight:700;padding:10px 0;min-height:44px}
+.jobCard dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 14px;font-size:14px;margin:0;padding:14px;border-radius:12px;background:var(--card)}
+.jobCard dt{color:var(--mute)}
+.jobCard dd{margin:0}
+.jobCard details .btn,.jobCard details p{margin-top:12px}
+#v-jobs .btn{min-height:44px}
+#jobMore{width:100%;background:var(--surface);margin-top:14px}
+@media(max-width:390px){.jobFilters{column-gap:7px}.jobFilters label{font-size:13px;gap:5px}}

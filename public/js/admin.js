@@ -118,7 +118,7 @@ function renderCert() {
 $('cT').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const m = matches.find(x => x.id === (b.dataset.issue || b.dataset.view || b.dataset.reject));
   if (b.dataset.issue) {
-    m.approved = Date.now(); m.cert = { no: nextCertNo(matches), t: Date.now() };
+    m.approved = Date.now(); m.cert = { no: m.sample ? 'DEMO-'+m.id : nextCertNo(matches), t: Date.now() };
     const h = helpers.find(x => x.id === m.helper); if (h) { h.hours = Math.round((h.hours + (m.hours || 0)) * 10) / 10; h.done++; DB.save('helpers', helpers) }
     DB.save('matches', matches); renderAll(); toast('승인했어요. 봉사시간이 쌓이고 확인서가 도운 학생에게 보여요');
   }
@@ -128,7 +128,7 @@ $('cT').onclick = e => {
 /* 드림패스 마일리지·봉사시간 등록용 파일. 학교 시스템 양식에 맞춰 열을 바꿔 쓰면 된다 */
 $('csvDream').onclick = () => {
   const rows = [['확인서번호', '학생 이름', '학과', '활동 구분', '활동 내용', '활동일', '시작', '종료', '인정 시간', '도움받은 학생 확인', '센터 승인일']];
-  for (const m of matches.filter(m => m.status === 'done' && approved(m))) { const h = helpers.find(x => x.id === m.helper); rows.push([m.cert?.no || '', h?.name || '', h?.dept || '', '장애학생 지원(베프캠퍼스)', `${m.cat} · ${m.title}`, fmtDate(m.when), m.start ? new Date(m.start.t).toTimeString().slice(0, 5) : '', m.end ? new Date(m.end.t).toTimeString().slice(0, 5) : '', m.hours || 0, m.confirmedBy ? '예' : '', fmtDate(m.approved || m.cert?.t || Date.now())]) }
+  for (const m of matches.filter(m => !m.sample && m.status === 'done' && approved(m))) { const h = helpers.find(x => x.id === m.helper); rows.push([m.cert?.no || '', h?.name || '', h?.dept || '', '장애학생 지원(베프캠퍼스)', `${m.cat} · ${m.title}`, fmtDate(m.when), m.start ? new Date(m.start.t).toTimeString().slice(0, 5) : '', m.end ? new Date(m.end.t).toTimeString().slice(0, 5) : '', m.hours || 0, m.confirmedBy ? '예' : '', fmtDate(m.approved || m.cert?.t || Date.now())]) }
   if (rows.length < 2) return toast('승인된 활동이 아직 없어요');
   const csv = '\ufeff' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = `베프캠퍼스_드림패스_봉사_${fmtDate(Date.now()).replace(/\./g, '')}.csv`; a.click();
@@ -180,7 +180,9 @@ $('genRep').onclick = async () => {
 $('printRep').onclick = () => print();
 
 /* ---------- 공통 ---------- */
-function renderAll() { renderSOS(); renderDash(); renderMatch(); renderSup(); renderCert(); $('aiStat').textContent = AI.label(); $('pModel').textContent = AI.label() }
+function renderAll() {
+  $('demoNotice').hidden = ![reports,matches,helpers,supports,meetups].some(group=>group.some(x=>x.sample));
+  renderSOS(); renderDash(); renderMatch(); renderSup(); renderCert(); $('aiStat').textContent = AI.label(); $('pModel').textContent = AI.label() }
 let lastSos = sos.filter(a => a.status === 'active').length;
 onBus(ev => {
   if (ev.local) return;

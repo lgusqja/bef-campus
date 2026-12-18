@@ -5,7 +5,11 @@
    넣기:   node scripts/seed-demo.mjs https://bef-campus.vercel.app
    지우기: node scripts/seed-demo.mjs https://bef-campus.vercel.app --clear
    모든 예시 항목에는 sample: true 가 붙고 화면에 "예시"로 표시된다. 직접 올린 데이터는 건드리지 않는다. */
-const BASE = (process.argv[2] || 'http://localhost:3000').replace(/\/$/, ''), CLEAR = process.argv.includes('--clear');
+import { expand } from './campus-examples.mjs';
+const args = process.argv.slice(2);
+const BASE = (args.find(a=>!a.startsWith('--')) || 'http://localhost:3000').replace(/\/$/, '');
+const CLEAR = args.includes('--clear'), MANY = args.includes('--many');
+if (MANY && !['localhost','127.0.0.1','[::1]'].includes(new URL(BASE).hostname)) throw Error('확장 예시는 로컬 서버 전용입니다.');
 const H = 3600e3, D = 24 * H, now = Date.now();
 const at = (day, hm) => { const d = new Date(now + day * D); const [h, m] = hm.split(':'); d.setHours(+h, +m, 0, 0); return d.getTime() };
 const S = x => ({ ...x, sample: true });
@@ -17,15 +21,21 @@ const helpers = [
   { id: 'ex-h4', name: '최민준', dept: '체육교육과 2학년', skills: ['휠체어 이동 보조', '응급처치 교육 이수'], manner: 4.6, hours: 0, done: 0, rate: 1, verified: true, near: 'hyehwa' },
 ].map(S);
 
-/* 행사 예시는 넣지 않는다. 행사 화면은 실제 학사일정(public/data/academic.json)을 보여 준다 */
-const meetups = [];
+/* 실제 학사일정과 별개로 로컬 확장 시연에서만 예시 행사를 만든다. */
+const meetups = MANY ? [
+  { id: 'ex-e1', kind: '특강', title: '선배와의 진로 이야기', place: 'hyehwa', floor: '1층', host: '학과 학생회', when: at(2, '15:00'), prep: ['자료 미리 제공', '문자통역(속기)', '앞자리 배정'], note: '졸업한 선배 세 명이 와요.', members: ['오세린'], by: '학과 학생회', t: now - D },
+  { id: 'ex-e2', kind: '축제', title: '겨울 축제 야외 무대', place: 'field', floor: '야외', host: '축제 기획단', when: at(4, '17:00'), prep: ['휠체어석', '수어통역', '안내 도우미 배치'], note: '무대 앞에 휠체어석을 따로 둬요.', members: ['한지우'], by: '축제 기획단', t: now - 2 * D },
+  { id: 'ex-e3', kind: '공연', title: '동아리 연합 버스킹', place: 'student', floor: '2층', host: '공연 동아리 연합', when: at(3, '18:30'), prep: ['앞자리 배정'], note: '', members: [], by: '공연 동아리 연합', t: now - 5 * H },
+  { id: 'ex-e4', kind: '전시', title: '졸업 작품 전시', place: 'lib', floor: '1층', host: '축제 기획단', when: at(6, '11:00'), prep: ['점자·큰 글씨 자료', '안내 도우미 배치'], note: '', members: [], by: '축제 기획단', t: now - 3 * H },
+  { id: 'ex-e5', kind: '체육대회', title: '단과대 체육대회 응원전', place: 'field', floor: '야외', host: '체육대회 준비위', when: at(9, '13:00'), prep: ['휠체어석'], note: '', members: [], by: '체육대회 준비위', t: now - 8 * H },
+].map(S) : [];
 
 const log = (...xs) => xs.map(([s, ago]) => ({ t: now - ago, s }));
 const matches = [
   /* 열린 요청 */
   { id: 'ex-m1', by: '한지우', byType: 'wheel', cat: '행사 동행', eventId: 'ex-e2', title: '겨울 축제 야외 무대 같이 가기', place: 'field', when: at(4, '17:00'), dur: 120, needs: ['휠체어 이동 보조'], note: '정문에서 만나요.', status: 'open', created: now - 2 * H, log: [] },
   { id: 'ex-m2', by: '오세린', byType: 'blind', cat: '자료 읽기', title: '전공 서적 한 장 읽어 주실 분', place: 'lib', when: at(1, '14:00'), dur: 60, needs: ['시각 안내', '대독·대필'], note: '도서관 1층 열람실', status: 'open', created: now - 5 * H, log: [] },
-  { id: 'ex-m3', by: '윤태호', byType: 'deaf', cat: '대필·필기', title: '목요일 전공 수업 필기', place: 'hyehwa', when: at(2, '10:30'), dur: 90, needs: ['필기 도우미'], note: '', status: 'open', created: now - 30 * 6e4, log: [] },
+  { id: 'ex-m3', by: '윤태호', byType: 'deaf', cat: '대필·필기', title: '전공 수업 필기', place: 'hyehwa', when: at(2, '10:30'), dur: 90, needs: ['필기 도우미'], note: '', status: 'open', created: now - 30 * 6e4, log: [] },
   /* 진행 단계별 */
   { id: 'ex-m4', by: '한지우', byType: 'wheel', cat: '수업 이동', title: '신공학관에서 혜화관까지', place: 'hyehwa', when: at(1, '13:00'), dur: 30, needs: ['휠체어 이동 보조'], note: '', status: 'matched', helper: 'ex-h4', created: now - 8 * H, log: log(['matched', 6 * H]) },
   { id: 'ex-m5', by: '오세린', byType: 'blind', cat: '행사 동행', eventId: 'ex-e1', title: '선배와의 진로 이야기 같이 가기', place: 'hyehwa', when: at(2, '15:00'), dur: 120, needs: ['시각 안내'], note: '혜화관 입구에서 만나요.', status: 'schedule', helper: 'ex-h2', created: now - D, log: log(['matched', 22 * H], ['schedule', 20 * H]) },
@@ -50,13 +60,19 @@ const supports = [
 ].map(s => S({ ...s, draft: draft(s.type, s.course, s.detail, s.student) }));
 
 const SETS = { helpers, meetups, matches, supports };
-const KEYS = ['reports', 'matches', 'helpers', 'supports', 'posts', 'sos', 'closures', 'meetups'];
-const cur = await (await fetch(BASE + '/api/db')).json();
-if (!cur.persistent) console.log('주의: 이 서버에는 공유 저장소가 없어 넣은 데이터가 곧 사라질 수 있어요');
-for (const k of KEYS) {
-  const keep = (cur.d[k] || []).filter(x => !x.sample), add = CLEAR ? [] : (SETS[k] || []);
-  const had = (cur.d[k] || []).length - keep.length;
+if(MANY && !CLEAR) {
+  SETS.reports=expand({...SETS,now,at,draft});
+  for (const m of matches) if(m.cert) m.cert.no='DEMO-'+m.id;
+}
+for (const k of [...Object.keys(SETS), ...(CLEAR?['reports']:[])]) {
+  const cur = await (await fetch(BASE + '/api/db', {redirect:'error'})).json();
+  if(!cur.persistent) throw Error('공유 저장소를 확인해 주세요.');
+  const old = cur.d[k] || [], keep = old.filter(x => !x.sample);
+  const add = CLEAR ? [] : SETS[k], had = old.length - keep.length;
   if (!add.length && !had) continue;
-  const r = await fetch(BASE + '/api/db', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ k, value: [...add, ...keep] }) });
-  console.log(k, r.ok ? `예시 ${add.length}건 (직접 올린 ${keep.length}건 유지, 이전 예시 ${had}건 교체)` : '실패 ' + r.status);
+  const value = [...keep,...add];
+  if(new Set(value.map(x=>x.id)).size!==value.length) throw Error(k+' 항목 ID 중복');
+  const r = await fetch(BASE + '/api/db', { method: 'POST',redirect:'error',headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ k, value }) });
+  if(!r.ok || !(await r.json()).persistent) throw Error(k+' 저장 실패');
+  console.log(k, '예시 '+add.length+'건 (직접 올린 '+keep.length+'건 유지, 이전 예시 '+had+'건 교체)');
 }
