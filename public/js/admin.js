@@ -132,7 +132,13 @@ $('repT').onclick = e => { const b = e.target.closest('[data-fix]'); if (!b) ret
 /* 각 메뉴는 한 줄짜리 목록을 보여 주고, 하나를 누르면 그 자리에서 상세를 연다 */
 const openId = { bld: null, match: null, sup: null, cert: null };
 const CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
-const prow = (sec, id, top, sub, right, cls = '') => `<button class="prow ${cls}" data-open="${sec}:${id}"><span class="pm"><span class="pt">${top}</span><span class="ps">${sub}</span></span><span class="pr">${right}</span>${CHEV}</button>`;
+const prow = (sec, id, top, sub, right, cls = '', lead = '') => `<button class="prow ${cls}" data-open="${sec}:${id}">${lead}<span class="pm"><span class="pt">${top}</span><span class="ps">${sub}</span></span><span class="pr">${right}</span>${CHEV}</button>`;
+/* 줄 앞 동그라미: 글자 1~2자 + 상태 색(o 주황 대기, b 파랑 진행, g 초록 완료, m 회색) */
+const lead = (t, c) => `<span class="lead ${c}" aria-hidden="true">${esc(t)}</span>`;
+const STC = { open: 'o', matched: 'b', schedule: 'b', progress: 'g', ended: 'm', done: 'm' };
+/* 날짜 묶음 머리: 지난 일정 / 오늘 / 내일 / 이번 주 / 다음 주 이후 */
+const dayKey = t => { const d0 = new Date(); d0.setHours(0, 0, 0, 0); const diff = Math.floor((t - d0) / 864e5); return diff < 0 ? '지난 일정' : diff === 0 ? '오늘' : diff === 1 ? '내일' : diff < 7 ? '이번 주' : '다음 주 이후' };
+const grouped = (list, key, row) => { let last = ''; return list.map(x => { const k = key(x), h = k !== last ? `<div class="ghead">${k} <span>${list.filter(y => key(y) === k).length}</span></div>` : ''; last = k; return h + row(x) }).join('') };
 const backBtn = sec => `<button class="back" data-back="${sec}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>목록</button>`;
 const kv = rows => `<dl class="kv">${rows.filter(r => r && r[1] !== '' && r[1] != null).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 function showDet(sec) {
@@ -156,10 +162,12 @@ function renderMatch() {
   $('mf').innerHTML = [['all', '전체'], ...FLOW].map(([k, v]) => { const n = k === 'all' ? matches.length : cnt(k); return n || k === mf || k === 'all' ? `<button class="chip" data-mf="${k}" aria-pressed="${k === mf}">${v} <span class="cn">${n}</span></button>` : '' }).join('');
   const q = $('mq').value.trim().toLowerCase();
   const list = matches.filter(m => (mf === 'all' || m.status === mf) && (!q || [m.title, m.cat, m.by, hName(m.helper), PLACE_NAME[m.place]].join(' ').toLowerCase().includes(q))).sort((a, b) => (a.status === 'open' ? -1 : 0) - (b.status === 'open' ? -1 : 0) || a.when - b.when);
-  $('mT').innerHTML = list.map(m => prow('match', m.id,
-    `<span class="status">${ST[m.status]}</span><b>${esc(m.title)}</b>${m.sample ? '<span class="status">예시</span>' : ''}`,
-    `${esc(m.cat)} · ${esc(m.by)} · ${esc(PLACE_NAME[m.place])}`,
-    `${when(m.when)}${late(m) ? '<br><span class="warn">시간 지남</span>' : m.helper ? '<br>' + esc(hName(m.helper)) : ''}`)).join('') || '<div class="empty">해당하는 매칭이 없어요</div>';
+  const DR = { '오늘': 0, '내일': 1, '이번 주': 2, '다음 주 이후': 3, '지난 일정': 4 };
+  list.sort((a, b) => DR[dayKey(a.when)] - DR[dayKey(b.when)] || (dayKey(a.when) === '지난 일정' ? b.when - a.when : a.when - b.when));
+  $('mT').innerHTML = grouped(list, m => dayKey(m.when), m => prow('match', m.id,
+    `<span class="status st-${STC[m.status]}">${ST[m.status]}</span><b>${esc(m.title)}</b>${m.sample ? '<span class="status">예시</span>' : ''}`,
+    `${esc(m.cat)} · ${esc(m.by)} · ${esc(PLACE_NAME[m.place])}${m.needs?.length ? ' · ' + m.needs.map(esc).join(', ') : ''}`,
+    `${when(m.when).replace(/^\d+\/\d+/, x => x)}${late(m) ? '<br><span class="warn">시간 지남</span>' : m.helper ? '<br>' + esc(hName(m.helper)) : '<br><span class="note">미배정</span>'}`, late(m) ? 'late' : '', lead(m.cat.slice(0, 2), STC[m.status]))) || '<div class="empty">해당하는 매칭이 없어요</div>';
   const m = matches.find(x => x.id === openId.match); if (!m) openId.match = null; showDet('match'); if (!m) return;
   const top = m.status === 'open' ? recommend(helpers, m).slice(0, 3) : [];
   const LOG = { ...ST, rejected: '센터 반려' };
@@ -179,11 +187,13 @@ $('match-det').onclick = e => {
 /* ---------- 편의지원 검토 ---------- */
 const SF = [['todo', '처리 필요', s => s.status === '접수' || s.status === '검토 중'], ['all', '전체', () => true], ['ok', '승인', s => s.status === '승인'], ['sent', '발송 완료', s => s.status === '발송 완료']];
 function renderSup() {
+  const done2 = supports.filter(s => s.sent && s.t), avgD = done2.length ? done2.reduce((a, s) => a + (s.sent - s.t), 0) / done2.length / 864e5 : 0;
+  $('sk').innerHTML = [[supports.filter(s => s.status === '접수').length, '새 신청'], [supports.filter(s => s.status === '검토 중').length, '검토 중'], [supports.filter(s => s.status === '승인').length, '승인'], [supports.filter(s => s.status === '발송 완료').length, '교수님께 발송'], [done2.length ? (avgD < 1 ? Math.round(avgD * 24) + '시간' : avgD.toFixed(1) + '일') : '-', '평균 처리 시간']].map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('');
   $('sf').innerHTML = SF.map(([k, t, f]) => `<button class="chip" data-sf="${k}" aria-pressed="${k === sf}">${t} <span class="cn">${supports.filter(f).length}</span></button>`).join('');
   const pass = SF.find(x => x[0] === sf)[2];
   $('supL').innerHTML = supports.filter(pass).sort((a, b) => (a.status === '접수' ? -1 : 1) - (b.status === '접수' ? -1 : 1) || b.t - a.t).map(s => prow('sup', s.id,
     `<span class="status ${esc(s.status.split(' ')[0])}">${esc(s.status)}</span><b>${esc(s.type)}</b><span class="who2">${esc(s.student)}</span>${s.sample ? '<span class="status">예시</span>' : ''}`,
-    `${esc(s.course)} · ${esc(s.detail)}`, ago(s.t), s.status === '접수' ? 'new' : '')).join('') || '<div class="empty">해당하는 신청이 없어요</div>';
+    `${esc(s.course)} · ${esc(s.detail)}`, ago(s.t), s.status === '접수' ? 'new' : '', lead(s.type.slice(0, 2), { '접수': 'o', '검토 중': 'b', '승인': 'g', '발송 완료': 'm' }[s.status] || 'm'))).join('') || '<div class="empty">해당하는 신청이 없어요</div>';
   const s = supports.find(x => x.id === openId.sup); if (!s) openId.sup = null; showDet('sup'); if (!s) return;
   const done = s.status === '발송 완료';
   const main = s.status === '접수' ? ['검토 중', '검토 시작'] : !done ? (s.draft ? ['발송 완료', '승인하고 교수님께 발송'] : s.status !== '승인' ? ['승인', '승인'] : null) : null;
@@ -231,7 +241,7 @@ function renderCert() {
   $('cT').innerHTML = done.filter(pass).sort((a, b) => approved(a) - approved(b) || b.when - a.when).map(m => prow('cert', m.id,
     `${approved(m) ? '<span class="status 승인">승인</span>' : '<span class="status 검토">승인 대기</span>'}<b>${esc(hName(m.helper))}</b><span class="who2">${esc(m.cat)} · ${esc(m.title)}</span>${m.sample ? '<span class="status">예시</span>' : ''}`,
     `도움받은 학생 ${esc(m.by)}${m.confirmedBy ? ' · 확인함' : ''}${farStart(m) ? ' · <span class="warn">위치 확인 필요</span>' : ''}`,
-    `${fmtDate(m.start?.t || m.when)}<br><b>${m.hours || 0}시간</b>`)).join('') || '<div class="empty">해당하는 활동이 없어요</div>';
+    `${fmtDate(m.start?.t || m.when)}<br><b>${m.hours || 0}시간</b>`, farStart(m) && !approved(m) ? 'late' : '', lead(hName(m.helper).replace(/^예시·/, '')[0] || '?', approved(m) ? 'g' : 'o'))).join('') || '<div class="empty">해당하는 활동이 없어요</div>';
   const ez = matches.filter(easy).length; $('bulkOk').hidden = !ez; $('bulkOk').textContent = `확인된 ${ez}건 한 번에 승인`;
   /* 배리어프리 행사 실적: 주최별 */
   const isBF = e => (e.prep || []).length >= 2 && !(ACCESS.some(a => a.place === e.place && a.cat === '엘리베이터 없음') && /([2-9]|1\d)\s*층/.test(e.floor || ''));

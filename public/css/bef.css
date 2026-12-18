@@ -1041,3 +1041,17 @@ nav.side .nb.mute{background:var(--card);color:var(--mute)}
 .dform select,.dform input{min-height:48px}
 ul.fx{margin:0;padding-left:20px;display:grid;gap:8px;line-height:1.6}
 @media(max-width:720px){.dform{grid-template-columns:1fr}.brow .bic{display:none}}
+/* 역할 C: 목록 줄 앞 동그라미, 단계 색, 날짜 묶음 */
+.prow .lead{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-size:13px;font-weight:800;letter-spacing:-.02em}
+.lead.o{background:var(--brand-soft);color:var(--brand-text)}
+.lead.b{background:color-mix(in srgb,var(--blue) 14%,transparent);color:var(--blue)}
+.lead.g{background:light-dark(#e3f5ea,#143524);color:var(--ok)}
+.lead.m{background:var(--card);color:var(--mute)}
+.status.st-o{background:var(--brand-soft);color:var(--brand-text)}
+.status.st-b{background:color-mix(in srgb,var(--blue) 14%,transparent);color:var(--blue)}
+.status.st-g{background:light-dark(#e3f5ea,#143524);color:var(--ok)}
+.prow.late{box-shadow:inset 3px 0 0 var(--red)}
+.ghead{padding:10px 20px 6px;font-size:13px;font-weight:800;color:var(--mute);background:var(--card);border-bottom:1px solid var(--line);letter-spacing:.02em}
+.ghead span{font-weight:600;margin-left:4px;opacity:.8}
+@media(max-width:720px){.prow .lead{display:none}}
+.prow:has(>.lead){padding-top:12px;padding-bottom:12px;min-height:0}
