@@ -22,8 +22,10 @@
 <header class="top"><div class="hin">
   <a class="logo" href="#home"><span class="mk" aria-hidden="true"><svg viewBox="0 0 80 80" fill="#fff"><circle cx="17" cy="62" r="5.5"/><circle cx="31" cy="48" r="5.5"/><circle cx="45" cy="34" r="5.5"/><circle cx="28" cy="69" r="5.5" fill-opacity=".6"/><circle cx="42" cy="55" r="5.5" fill-opacity=".6"/><circle cx="56" cy="41" r="5.5" fill-opacity=".6"/><circle cx="64" cy="20" r="8.5"/></svg></span><span>베프캠퍼스<small>Barrier-Free Friend Campus</small></span></a>
   <div class="sp"></div>
-  <button class="pill" id="inBtn" hidden>로그인</button>
-  <button class="pill" id="meBtn" aria-label="내 활동"><span class="who"><span class="av" id="meAv">?</span><span class="hide-m" id="meName">로그인</span></span></button>
+  <div class="account-actions">
+    <button class="pill" id="inBtn" hidden>로그인</button>
+    <button class="pill" id="meBtn" aria-label="내 활동"><span class="who"><span class="av" id="meAv">?</span><span class="hide-m" id="meName">로그인</span></span></button>
+  </div>
 </div></header>
 
 <nav class="tabs" aria-label="메뉴"><div class="hin" role="tablist">
@@ -109,20 +111,20 @@
 
 <section class="view" id="v-volunteer" aria-labelledby="h-volunteer">
   <h1 id="h-volunteer">교외 봉사</h1>
-  <div class="volHeader">
-    <h2>서울에서 봉사 찾기</h2>
-    <button class="btn alt sm" id="volReset">초기화</button>
+  <div class="volSearch">
+    <input type="search" id="volQuery" aria-label="봉사활동 검색" placeholder="활동명, 기관, 장소 검색" maxlength="80">
+    <button id="volReset" aria-label="검색과 필터 초기화" title="검색과 필터 초기화" hidden>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6M3.4 10A9 9 0 1 1 5 18"/></svg>
+    </button>
   </div>
-  <p class="note">1365 성인 참여 가능 공고 · 신청 자격과 마감 여부는 원문에서 확인해 주세요.</p>
-  <input type="search" id="volQuery" aria-label="봉사활동 검색" placeholder="활동명, 기관, 장소 검색" maxlength="80">
   <div id="volFilters" role="group" aria-label="봉사 조건">
-    <button class="chip" data-filter="free" aria-pressed="false">시간표 맞춤</button>
+    <button class="chip" data-filter="free" aria-pressed="false" aria-describedby="volHint">시간표 맞춤</button>
     <button class="chip" data-filter="jung" aria-pressed="false">중구 등록</button>
     <button class="chip" data-filter="access" aria-pressed="false">장애인 관련</button>
     <button class="chip" data-filter="thisWeek" aria-pressed="false">이번 주</button>
     <button class="chip" data-filter="weekend" aria-pressed="false">주말</button>
   </div>
-  <p class="note" id="volHint"></p>
+  <span class="sr" id="volHint">수업 전후 30분 여유가 있는 하루 봉사</span>
   <p id="volStatus" role="status"></p>
   <a class="btn sm" id="volSchedule" href="#timetable" hidden>내 시간표 등록</a>
   <button class="btn sm" id="volRetry" hidden>다시 시도</button>

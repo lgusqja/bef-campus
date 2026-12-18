@@ -70,7 +70,8 @@ footer{font-size:13px;color:var(--mute);line-height:1.7}
   nav.tabs button:hover{background:var(--card);color:var(--ink)}
   nav.tabs button[aria-selected=true]{background:var(--brand-soft);color:var(--brand-text)}
   header.top .sp{display:none}
-  #meBtn{order:3;justify-content:flex-start}
+  .account-actions{order:2;flex-direction:column}
+  #meBtn{justify-content:flex-start}
   .shell2{grid-column:2;max-width:760px;width:100%;margin:0 auto;padding:40px 28px 40px;display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
   footer{grid-column:2;max-width:760px;width:100%;margin:0 auto;padding:0 28px 40px}
   .shell2 aside.ai{display:none}
@@ -505,9 +506,14 @@ h2.sec{font-size:20px}
 .tile.main{background:var(--brand-soft);color:var(--ink)}
 .tile.main .ic{background:var(--surface);color:var(--brand-text)}
 .tile.main small{color:var(--brand-text);opacity:1}
-/* 로그인 버튼: 회원가입 위(큰 화면), 왼쪽(휴대폰) */
+.account-actions{display:flex;gap:8px;flex:none}
+.account-actions .pill{min-height:44px}
 #inBtn{justify-content:center;font-weight:600;background:var(--card)}
-@media(min-width:900px){#inBtn{order:2}}
+@media(max-width:400px){
+  header.top .hin{gap:4px;padding-inline:12px}
+  header.top .logo{gap:8px;font-size:18px}
+  body.guest #inBtn,body.guest #meBtn{padding-inline:10px}
+}
 
 /* 학사일정 줄: 누르는 줄이 아니라서 남은 날만 오른쪽에 둔다 */
 .erow.acad{cursor:default}
@@ -572,8 +578,10 @@ a.link{font-size:13px;color:var(--mute);text-decoration:none}
 /* 교외 봉사 */
 .volHeader,#volFilters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .volHeader{justify-content:space-between;margin-bottom:5px}
-#volQuery{display:block;width:100%;padding:13px 16px;margin:18px 0 12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);font-size:16px}
-#volHint{margin-top:10px}
+.volSearch{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+#volQuery{flex:1;min-width:0;padding:13px 16px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);font-size:16px}
+#volReset{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);color:var(--ink)}
+#volReset:hover{background:var(--card)}
 #volStatus{margin:20px 0 12px;font-weight:600;font-size:14px}
 .volCard{overflow-wrap:anywhere}
 .volCard .top .note{margin-left:auto}

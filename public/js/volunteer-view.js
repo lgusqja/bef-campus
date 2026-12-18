@@ -34,11 +34,7 @@ export function volunteerView(getClasses) {
     const f = filters(),
       classes = getClasses();
     $('volSchedule').hidden = !(f.free && !classes.length);
-    $('volHint').textContent = f.free
-      ? '하루짜리 활동 중 수업 전후로 30분씩 여유가 있는 일정이에요. 실제 이동 시간은 따로 확인해 주세요.'
-      : f.weekend || f.thisWeek
-        ? '해당 기간에 하루만 진행되는 활동을 보여요.'
-        : '장애인 관련 공고를 먼저 보여요. 등록 지역과 활동 장소는 다를 수 있어요.';
+    $('volReset').hidden = !search.value && !Object.values(f).some(Boolean);
     if (!feed) return;
     rows = opportunities(feed.items, classes, { ...f, query: search.value });
     count = 10;
@@ -114,6 +110,7 @@ export function volunteerView(getClasses) {
   $('volReset').onclick = () => {
     reset();
     render();
+    search.focus();
   };
   $('volRetry').onclick = () => show();
   return { show, render };
