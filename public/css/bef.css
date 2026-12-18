@@ -508,3 +508,9 @@ h2.sec{font-size:20px}
 /* 로그인 버튼: 회원가입 위(큰 화면), 왼쪽(휴대폰) */
 #inBtn{justify-content:center;font-weight:600;background:var(--card)}
 @media(min-width:900px){#inBtn{order:2}}
+
+/* 학사일정 줄: 누르는 줄이 아니라서 남은 날만 오른쪽에 둔다 */
+.erow.acad{cursor:default}
+.erow.acad .acc{flex:none;white-space:nowrap}
+a.link{font-size:13px;color:var(--mute);text-decoration:none}
+.erow.acad .acc:not(.good){background:var(--card);color:var(--mute)}

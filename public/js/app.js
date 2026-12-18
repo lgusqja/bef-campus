@@ -115,6 +115,17 @@ const ICON = {
 const todayTT = () => { const d = DAYS[new Date().getDay()]; const t = TT.filter(c => !c.d || c.d === d).sort((a, b) => a.t.localeCompare(b.t)); return t };
 const nextClass = () => { const n = nowHM(), t = todayTT(); const c = t.find(c => c.e > n); return c ? { ...c, when: c.t } : t[0] ? { ...t[0], when: '내일 ' + t[0].t } : null };
 /* 홈: 인사, 말하기 버튼, 지금 알아 둘 것 몇 줄, 큰 메뉴 카드. 피드는 두지 않는다 */
+/* 학사일정: 동국대 학사일정 페이지를 한 번 가져와 저장해 둔 것(public/data/academic.json). 실시간 연동이 아니다 */
+let ACAD = { items: [] };
+fetch('/data/academic.json').then(r => r.json()).then(j => { ACAD = j; renderHome(); renderTogether() }).catch(() => { });
+const acadDay = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) };
+function acadNext(n) { const t = new Date(); t.setHours(0, 0, 0, 0); return ACAD.items.filter(a => acadDay(a.e) >= t).sort((a, b) => { const k = v => acadDay(v.s) <= t ? acadDay(v.e) : acadDay(v.s); return (acadDay(a.s) <= t ? 0 : 1) - (acadDay(b.s) <= t ? 0 : 1) || k(a) - k(b) }).slice(0, n) }
+function acadRow(a) {
+  const t = new Date(); t.setHours(0, 0, 0, 0); const s = acadDay(a.s), e = acadDay(a.e), on = s <= t, d = on ? e : s, md = x => `${x.getMonth() + 1}.${x.getDate()}`;
+  const left = Math.round((d - t) / 864e5), when = a.s === a.e ? md(s) : `${md(s)} ~ ${md(e)}`;
+  return `<div class="erow acad"><span class="date"><b>${d.getDate()}</b><small>${d.getMonth() + 1}월</small></span><span class="body"><b>${esc(a.t)}</b><small>${when}${a.o ? ' · ' + esc(a.o) : ''}</small></span><span class="acc ${on ? 'good' : ''}">${on ? (a.s === a.e ? '오늘' : left ? `${left}일 남음` : '오늘까지') : `${left}일 뒤`}</span></div>`;
+}
+function renderAcad(box, head, n) { const l = acadNext(n); $(box).innerHTML = l.map(acadRow).join(''); $(head).hidden = !l.length }
 function renderHome() {
   { const nEv = meetups.filter(e => e.when > Date.now()).length, nOpen = matches.filter(m => m.status === 'open').length;   /* 인사말 대신 지금 캠퍼스에 있는 것을 제목으로 */
     $('h-home').textContent = isHelper(user) ? (nOpen ? `도움을 기다리는 요청 ${nOpen}건` : '지금은 열린 요청이 없어요') : (nEv ? `다가오는 행사 ${nEv}개` : '오늘의 캠퍼스') }
@@ -129,6 +140,7 @@ function renderHome() {
   const c = nextClass(); if (c && !isHelper(user)) rows.push(`<button data-nav="${esc(c.p)}"><span class="dot b"></span><span><b>${esc(c.c)}</b><small>${esc(c.when)} · ${esc(c.room)}</small></span>${IC.chev}</button>`);
   $('homeStatus').innerHTML = rows.join(''); $('homeStatus').hidden = !rows.length;
   const ev = recMeetups().slice(0, 3);
+  renderAcad('homeAcad', 'homeAcadH', 3);
   $('homeEvents').innerHTML = ev.map(x => eventRow(x.m)).join('') || emptyHTML('cal', '등록된 행사가 없어요', '<button class="btn sm alt" data-act="newevent">행사 등록</button>');
 }
 $('v-home').addEventListener('click', e => {
@@ -806,6 +818,7 @@ $('tgNew').onclick = openEventForm;
 function renderTogether() {
   $('tgFilter').innerHTML = ['전체', ...KINDS].map(k => `<button class="chip" data-tf="${k}" aria-pressed="${k === tgFilt}">${k}</button>`).join('');
   const now = Date.now(), list = meetups.filter(m => m.when > now - 3600e3 && (tgFilt === '전체' || m.kind === tgFilt)).sort((a, b) => a.when - b.when);
+  renderAcad('tgAcad', 'tgAcadH', 10); if (ACAD.url) { $('tgAcadSrc').href = ACAD.url; $('tgAcadSrc').textContent = `출처 ${ACAD.source} · ${ACAD.fetched.replace(/-/g, '.')} 기준` }
   $('tgList').innerHTML = list.map(eventRow).join('') || emptyHTML('cal', '등록된 행사가 없어요', '<button class="btn sm" data-act="newevent">행사 등록</button>');
   if (!$('tgKind').options.length) { $('tgKind').innerHTML = KINDS.map(k => `<option>${k}</option>`).join(''); $('tgPlace').innerHTML = placeOptions('student'); $('tgPrep').innerHTML = PREP.map(p => `<label><input type="checkbox" value="${p}">${p}</label>`).join(''); const d = new Date(Date.now() + 3 * 864e5); d.setHours(18, 0, 0, 0); $('tgWhen').value = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16) }
   if ($('evDlg').open && $('evBox').dataset.id) { const e = meetups.find(x => x.id === $('evBox').dataset.id); if (e) $('evBox').innerHTML = eventDetail(e) }

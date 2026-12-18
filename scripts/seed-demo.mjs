@@ -17,13 +17,8 @@ const helpers = [
   { id: 'ex-h4', name: '최민준', dept: '체육교육과 2학년', skills: ['휠체어 이동 보조', '응급처치 교육 이수'], manner: 4.6, hours: 0, done: 0, rate: 1, verified: true, near: 'hyehwa' },
 ].map(S);
 
-const meetups = [
-  { id: 'ex-e1', kind: '특강', title: '선배와의 진로 이야기', place: 'hyehwa', floor: '1층', host: '학과 학생회', when: at(2, '15:00'), prep: ['자료 미리 제공', '문자통역(속기)', '앞자리 배정'], note: '졸업한 선배 세 명이 와요.', members: ['오세린'], by: '학과 학생회', t: now - D },
-  { id: 'ex-e2', kind: '축제', title: '겨울 축제 야외 무대', place: 'field', floor: '야외', host: '축제 기획단', when: at(4, '17:00'), prep: ['휠체어석', '수어통역', '안내 도우미 배치'], note: '무대 앞에 휠체어석을 따로 둬요.', members: ['한지우'], by: '축제 기획단', t: now - 2 * D },
-  { id: 'ex-e3', kind: '공연', title: '동아리 연합 버스킹', place: 'student', floor: '2층', host: '공연 동아리 연합', when: at(3, '18:30'), prep: ['앞자리 배정'], note: '', members: [], by: '공연 동아리 연합', t: now - 5 * H },
-  { id: 'ex-e4', kind: '전시', title: '졸업 작품 전시', place: 'lib', floor: '1층', host: '축제 기획단', when: at(6, '11:00'), prep: ['점자·큰 글씨 자료', '안내 도우미 배치'], note: '', members: [], by: '축제 기획단', t: now - 3 * H },
-  { id: 'ex-e5', kind: '체육대회', title: '단과대 체육대회 응원전', place: 'field', floor: '야외', host: '체육대회 준비위', when: at(9, '13:00'), prep: ['휠체어석'], note: '', members: [], by: '체육대회 준비위', t: now - 8 * H },
-].map(S);
+/* 행사 예시는 넣지 않는다. 행사 화면은 실제 학사일정(public/data/academic.json)을 보여 준다 */
+const meetups = [];
 
 const log = (...xs) => xs.map(([s, ago]) => ({ t: now - ago, s }));
 const matches = [
