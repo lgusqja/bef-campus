@@ -257,7 +257,7 @@ function startGPS(quiet) {
       gpsNote(big && !using ? `위치 오차가 약 ${gpsAcc}m로 커서 고른 건물을 출발점으로 써요. 와이파이 위치거나 실내일 수 있어요` : using ? `${bp ? bp.place.name + (bp.inside ? ' 안' : ' 바로 옆') + '으로 보고' : '현재 위치를'} 출발점으로 쓰고 있어요 (오차 약 ${gpsAcc}m)` : `위치 확인됨 (오차 약 ${gpsAcc}m)`);
       if (!NAV.sim) onPos(ll);
     } else { if (!GPS) { gpsNote('지금은 캠퍼스 밖이라 고른 건물을 출발점으로 써요'); if ($('startSel').value === 'gps') { $('startSel').value = store.get('startB', 'newEng'); map.me = startLL(); map.draw() } if (!quiet) say('지금 위치가 캠퍼스 밖이라 고른 건물을 출발점으로 쓸게요.') } }
-  }, e => { gpsOn = false; gpsNote(e.code === 1 ? '위치 권한이 꺼져 있어 고른 건물을 출발점으로 써요' : '위치를 잡지 못해 고른 건물을 출발점으로 써요. 실내라면 "여기 어디야"로 맞출 수 있어요'); if ($('startSel').value === 'gps' && !GPS) { $('startSel').value = store.get('startB', 'newEng'); map.me = startLL(); map.draw() } if (!quiet) say('위치를 잡지 못해 고른 건물을 출발점으로 쓸게요.') }, { enableHighAccuracy: true, maximumAge: 5000 });
+  }, e => { gpsOn = false; gpsNote(e.code === 1 ? '위치 권한이 꺼져 있어요. 설정에서 위치 권한을 허용해 주세요' : '위치를 잡지 못해 고른 건물을 출발점으로 써요. 실내라면 "여기 어디야"로 맞출 수 있어요'); if ($('startSel').value === 'gps' && !GPS) { $('startSel').value = store.get('startB', 'newEng'); map.me = startLL(); map.draw() } if (!quiet) say('위치를 잡지 못해 고른 건물을 출발점으로 쓸게요.') }, { enableHighAccuracy: true, maximumAge: 5000 });
 }
 function autoGPS() { if (gpsOn || !navigator.geolocation) return; if (navigator.permissions?.query) navigator.permissions.query({ name: 'geolocation' }).then(s => { if (s.state === 'granted') startGPS(true) }).catch(() => { }); }
 async function initMap() {
