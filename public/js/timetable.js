@@ -16,6 +16,33 @@ const two = (n) => String(n).padStart(2, '0');
 const hhmm = (n) => two(Math.floor(n / 60)) + ':' + two(n % 60);
 const valid = (s) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s);
 export const compare = (a, b) => week.indexOf(a.d) - week.indexOf(b.d) || a.t.localeCompare(b.t);
+// 2026년 2학기 기본 시간표. 학술/문화관은 지도에서 건물이 두 개라 목적지를 따로 확인한다.
+const semester = [
+  ['월', '10:00', '12:00', '시스템소프트웨어', 'jungbo', '정보문화관P P403'],
+  ['월', '13:00', '15:00', '실전야구초급', 'field', '대운동장'],
+  ['월', '15:00', '16:30', '프로그래밍언어론', 'newEng', '신공학관 4147'],
+  ['월', '16:30', '18:25', 'EAS2', 'hyehwa', '혜화관 104'],
+  ['화', '09:00', '10:00', '자아와명상2', '', '학술/문화관 K309'],
+  ['화', '10:00', '12:00', '알고리즘', 'newEng', '신공학관 6119'],
+  ['화', '16:30', '18:00', '공학경제', 'hakrim', '학림관 J314'],
+  ['수', '10:00', '12:00', '시스템소프트웨어', 'jungbo', '정보문화관P P403'],
+  ['수', '15:30', '17:00', '프로그래밍언어론', 'newEng', '신공학관 4147'],
+  ['목', '10:00', '12:00', '알고리즘', 'newEng', '신공학관 6119'],
+  ['목', '13:30', '16:30', '기술보고서작성및발표', '', '학술/문화관 K356'],
+  ['목', '16:30', '18:00', '공학경제', 'hakrim', '학림관 J314'],
+  ['금', '09:00', '11:00', '불교와인간', 'hakrim', '학림관 J211'],
+];
+
+// 계정마다 새 배열을 만들고, 직접 비운 시간표([])도 저장한 선택으로 존중한다.
+export function accountClasses(saved) {
+  if (Array.isArray(saved)) return saved;
+  return semester.map(([d, t, e, c, p, room]) => ({ d, t, e, c, p, room }));
+}
+
+export function guestTransfer(guest, saved) {
+  return saved == null && Array.isArray(guest) && guest.length ? guest : null;
+}
+
 export function issue(c, rows) {
   if (!c.c || !week.includes(c.d) || c.d.length !== 1) return '과목과 요일 확인';
   if (!valid(c.t) || !valid(c.e) || c.e <= c.t) return '시간 확인';

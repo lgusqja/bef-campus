@@ -1,8 +1,33 @@
 import assert from 'node:assert/strict';
-import { classCommand, upcoming, measureGrid, readClasses, issue } from '../public/js/timetable.js';
+import { accountClasses, guestTransfer, classCommand, upcoming, measureGrid, readClasses, issue } from '../public/js/timetable.js';
 
 const mon = { d: '월', c: '예제 과목 A', t: '10:00', e: '12:00', p: 'jungbo', room: '정보문화관P P301' };
 const tue = { d: '화', c: '예제 과목 B', t: '10:00', e: '12:00', p: 'newEng', room: '신공학관 6101' };
+const defaults = accountClasses(null);
+assert.equal(defaults.length, 13);
+assert.equal(new Set(defaults.map(row => row.c)).size, 9);
+for (const c of defaults) assert.equal(issue(c, defaults), '');
+assert.deepEqual([...'월화수목금'].map(d => defaults.filter(c => c.d === d).length), [4, 3, 2, 3, 1]);
+const nextDefault = date => upcoming(defaults, new Date(date + '+09:00'));
+assert.equal(nextDefault('2026-12-19T12:20').room, '정보문화관P P403');
+assert.equal(nextDefault('2026-12-21T12:30').p, 'field');
+assert.equal(nextDefault('2026-12-21T16:15').e, '18:25');
+assert.equal(nextDefault('2026-12-22T08:00').room, '학술/문화관 K309');
+assert.equal(nextDefault('2026-12-23T14:00').t, '15:30');
+assert.equal(nextDefault('2026-12-24T12:20').room, '학술/문화관 K356');
+assert.equal(nextDefault('2026-12-25T08:50').room, '학림관 J211');
+const edited = accountClasses();
+edited[0].room = '변경';
+assert.equal(accountClasses()[0].room, defaults[0].room);
+assert.deepEqual(accountClasses([mon]), [mon]);
+assert.deepEqual(accountClasses([]), []);
+assert.equal(guestTransfer(null, null), null);
+assert.equal(guestTransfer([], null), null);
+assert.equal(guestTransfer([mon], [tue]), null);
+assert.equal(guestTransfer([mon], []), null);
+assert.deepEqual(guestTransfer([mon], null), [mon]);
+console.log('✓ 기본 시간표 9과목, 13개 수업, 계정별 편집 및 비회원 시간표 이관');
+
 const at = (date) => upcoming([tue, mon], new Date(date + '+09:00'));
 assert.equal(at('2026-12-19T00:00').when, '다음 주 월요일 10:00');
 assert.equal(at('2026-12-20T23:59').when, '내일 10:00');

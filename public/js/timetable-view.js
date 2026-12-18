@@ -1,5 +1,6 @@
 import { $, AI, esc, PLACE_NAME, placeOptions, toImg, parseJSON, toast } from './core.js';
 import {
+  accountClasses,
   campusClock,
   compare,
   issue,
@@ -38,7 +39,7 @@ function grid(rows) {
       if (c.d !== d) return;
       const top = minutes(c.t) - start * 60,
         duration = minutes(c.e) - minutes(c.t);
-      const room = c.p ? c.room.slice(PLACE_NAME[c.p].length).trim() : '건물 확인';
+      const room = c.p ? c.room.slice(PLACE_NAME[c.p].length).trim() : c.room?.match(/\bK\d+$/)?.[0] || '건물 확인';
       markup += `<button data-edit="${j}" class="ttBlock tone${courses.indexOf(c.c) % 5}" style="--from:${top};--length:${duration}" aria-label="${esc(describe(c))} 수정" title="${esc(describe(c))}">
         <b>${esc(c.c)}</b><span>${esc(room || PLACE_NAME[c.p])}</span><small>${esc(c.t)}</small></button>`;
     });
@@ -94,7 +95,7 @@ async function detect(file) {
   return rows;
 }
 
-export function timetableView(get, save, route) {
+export function timetableView(get, save, route, hasSaved) {
   let draft = null,
     list = false,
     expanded = false,
@@ -125,6 +126,7 @@ export function timetableView(get, save, route) {
     const needsList = bad || all.some((c) => minutes(c.e) - minutes(c.t) < 40);
     const showList = review || list || needsList;
     $('ttReview').hidden = !review;
+    $('ttDefault').hidden = review || !hasSaved();
     const showAI = !review && (!all.length || expanded);
     $('ttAI').hidden = !showAI;
     $('ttToggle').hidden = review || !all.length;
@@ -204,6 +206,13 @@ export function timetableView(get, save, route) {
     route(rows()[editing]);
   };
   $('ttAdd').onclick = () => edit();
+  $('ttDefault').onclick = () => {
+    draft = accountClasses();
+    $('ttPolicy').value = 'replace';
+    $('ttProgress').textContent = '';
+    render();
+    $('ttCount').focus();
+  };
   $('ttList').onclick = (e) => {
     const b = e.target.closest('[data-edit]');
     if (b) edit(+b.dataset.edit);
@@ -221,7 +230,7 @@ export function timetableView(get, save, route) {
   };
   $('ttPick').onclick = () => $('ttFile').click();
   function busy(on) {
-    $('ttPick').disabled = $('ttAdd').disabled = $('ttParse').disabled = $('ttToggle').disabled = on;
+    $('ttDefault').disabled = $('ttPick').disabled = $('ttAdd').disabled = $('ttParse').disabled = $('ttToggle').disabled = on;
     $('ttText').readOnly = on;
     $('ttList').inert = on;
     $('ttNext').inert = on;

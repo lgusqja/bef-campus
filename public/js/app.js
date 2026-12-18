@@ -1,6 +1,6 @@
 import { voiceScreen } from './voice-screen.js';
 import { compact, routeRequest, usableFix, routeWarning, readStep, classText, voiceHelp } from './voice-guide.js';
-import { issue, compare } from './timetable.js';
+import { accountClasses, guestTransfer, issue, compare } from './timetable.js';
 import { detectText } from './timetable-view.js';
 import { jobCommand } from './jobs.js';
 import { jobView } from './job-view.js';
@@ -23,8 +23,7 @@ let reports = DB.load('reports'), matches = DB.load('matches'), helpers = DB.loa
 // 기존 시간표는 현재 사용자에게 한 번만 이관하고, 이후 게스트와 계정별로 구분한다.
 const ttKey = () => user?.email ? 'timetable.' + user.email.toLowerCase() : 'timetable.guest';
 function savedClasses() {
-  const value = store.get(ttKey(), []);
-  return Array.isArray(value) ? value : [];
+  return accountClasses(store.get(ttKey(), null));
 }
 if (store.get(ttKey(),null) === null && store.get('timetable',null)) {
   store.set(ttKey(),store.get('timetable',[]));
@@ -139,8 +138,9 @@ $('signinForm').onsubmit = e => {
   $('signin').close(); finishLogin();
 };
 function finishLogin() {
-  if(user.type !== 'blind' && TT.length && store.get(ttKey(),null)===null && confirm('이 브라우저의 비회원 시간표를 내 계정으로 옮길까요?')) {
-    store.set(ttKey(),TT);
+  const transfer = guestTransfer(store.get('timetable.guest', null), store.get(ttKey(), null));
+  if (user.type !== 'blind' && transfer && confirm('이 브라우저의 비회원 시간표를 내 계정으로 옮길까요?')) {
+    store.set(ttKey(), transfer);
     if(store.get(ttKey(),null)) localStorage.removeItem('bef.timetable.guest');
   }
   setUser(user);
@@ -151,9 +151,10 @@ function finishLogin() {
   renderAll();
   syncV();
   if (!screenVoice.active) say(`${user.name}님, 베프캠퍼스에 오신 걸 환영해요.`);
-  else if (TT.length === 0 && store.get('timetable.guest', []).length && store.get(ttKey(),null) === null) {
+  else if (transfer) {
     vConfirm('이 기기의 비회원 시간표를 내 계정으로 옮길까요?', () => {
-      if (!saveSchedule(store.get('timetable.guest', []))) return '저장에 실패했어요.';
+      if (JSON.stringify(store.get('timetable.guest', null)) !== JSON.stringify(transfer) || store.get(ttKey(), null) !== null) return '시간표가 변경돼서 옮기지 않았어요.';
+      if (!saveSchedule(transfer)) return '저장에 실패했어요.';
       localStorage.removeItem('bef.timetable.guest');
       return '시간표를 옮겼어요. 목적지를 말해 주세요.';
     });
@@ -176,7 +177,7 @@ function saveSchedule(rows) {
   renderHome();
   return true;
 }
-const schedule = timetableView(()=>TT, saveSchedule, c=>afterReply(classReply(c,true)));
+const schedule = timetableView(()=>TT, saveSchedule, c=>afterReply(classReply(c,true)), () => store.get(ttKey(), null) !== null);
 // 도우미용 설정으로 교체된 폼을 계정 전환 시 원래의 도움 요청 양식으로 복원한다.
 const requestFormMarkup = $('mForm').innerHTML;
 function switchAccount() {
@@ -1653,7 +1654,7 @@ async function voiceCommand(q, current) {
     if (pending.addClass && /시|:|요일/.test(s) && !/길안내|경로|시간표/.test(s)) return addVoiceClass(q,current);
     const place = parseTrip(s,PLACES)?.to.id;
     if (!pending.addClass && place && !/까지|길안내|가는길|다음강의|제보|도움|동행|신청|등록|시간표/.test(s)) {
-      return voiceRoute(pending.missing ? {to:place,from:pending.from} : {...pending,from:place}, current);
+      return voiceRoute(pending.missing ? {...pending,missing:false,to:place} : {...pending,from:place}, current);
     }
   }
   if (VP?.kind === 'events' && /번|첫|둘|셋/.test(s)) {
@@ -1671,7 +1672,11 @@ async function voiceCommand(q, current) {
     const c = nextClass();
     if (!c) return say('등록된 수업이 없어요. 수업 추가라고 말해 주세요.');
     if (!request?.classroom) return say(classText(c));
-    if (!c.p) return say(classText(c) + ' 건물이 지정되지 않았어요. 목적지 건물 이름을 말해 주세요.');
+    if (!c.p) {
+      clearVoiceRoute();
+      voiceTrip = {missing:true, from:request.from, room:c.room, lead:classText(c)};
+      return say(classText(c) + (c.room?.includes('학술/문화관') ? ' 학술관과 문화관 중 어느 건물로 안내할까요?' : ' 목적지 건물 이름을 말해 주세요.'));
+    }
     return voiceRoute({to:c.p,from:request.from,room:c.room,lead:classText(c)},current);
   }
   if (request) return voiceRoute({...request,mode:/계단없|계단피/.test(s) ? 'wheel' : 'safe'},current);
