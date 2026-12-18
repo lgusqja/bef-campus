@@ -444,18 +444,30 @@ $('askForm').onsubmit = e => { e.preventDefault(); ask($('askIn').value, 'chat')
 let rec = null, listening = false, heardTxt = '', convo = store.get('convo', false);
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 function setMic(on) { $('micLab').textContent = on ? '듣고 있어요. 다시 누르면 보내요' : '눌러서 말하기'; listening = on; for (const id of ['micBtn', 'asstFab']) { $(id).classList.toggle('live', on); $(id).setAttribute('aria-label', on ? '말하기 멈추기' : '베프에게 말하기') } }
-function setConvo(v) { convo = v; store.set('convo', v); $('convoBtn').setAttribute('aria-pressed', v); $('convoBtn').textContent = v ? '연속 대화 켬' : '연속 대화 끔'; if (!v && listening) rec?.stop() }
+function setConvo(v) { convo = v; store.set('convo', v); $('convoBtn').setAttribute('aria-pressed', v); $('convoBtn').textContent = v ? '연속 대화 켬' : '연속 대화 끔'; if (!v && listening) micStop() }
 const heard = t => { $('heard').textContent = t; if (!$('v-assist').classList.contains('on') && t) toast(t) };
 function micStart() {
   if (listening) return; heardTxt = '';
-  if (!SR) { heard('이 브라우저는 음성 인식을 지원하지 않아요. 입력창을 써 주세요.'); return }
-  rec = new SR(); rec.lang = 'ko-KR'; rec.interimResults = true;
-  rec.onresult = e => { let f = '', p = ''; for (const r of e.results) (r.isFinal ? f += r[0].transcript : p += r[0].transcript); heardTxt = f || p; $('heard').textContent = heardTxt };
-  rec.onend = () => { setMic(false); if (heardTxt) { heard('들은 말: ' + heardTxt); ask(heardTxt) } else if (convo) heard('말이 없어서 듣기를 멈췄어요. 마이크를 누르면 다시 들어요') };
-  rec.onerror = e => { if (e.error !== 'no-speech') heard('마이크를 쓸 수 없어요 (' + e.error + '). 입력창을 써 주세요.') };
-  try { rec.start(); setMic(true); heard('듣고 있어요') } catch (e) { }
+  if (!SR) { heard('이 브라우저는 음성 인식을 지원하지 않아요. 입력창을 써 주세요.'); if (vOn()) say('이 브라우저는 음성 인식을 지원하지 않아요. 크롬에서 열어 주세요.'); return }
+  /* 브라우저에 따라 끝났다는 신호(onend)가 오지 않거나 stop이 듣지 않는 경우가 있어, 끝내는 일을 직접 한다:
+     말이 확정되면 바로, 말이 1.6초 멈추면, 아무 말이 없으면 8초 뒤, 아무리 길어도 20초 뒤에 끝낸다 */
+  const r = rec = new SR(); r.lang = 'ko-KR'; r.interimResults = true;
+  let ended = false, quietT = null;
+  const finish = () => {
+    if (ended) return; ended = true; clearTimeout(quietT); clearTimeout(maxT); r.onresult = r.onend = r.onerror = null; try { r.abort() } catch (e) { }
+    setMic(false); if (vOn()) beep(520);
+    if (heardTxt) { heard('들은 말: ' + heardTxt); ask(heardTxt) } else if (convo) heard('말이 없어서 듣기를 멈췄어요. 다시 누르면 들어요');
+  };
+  const arm = ms => { clearTimeout(quietT); quietT = setTimeout(finish, ms) };
+  const maxT = setTimeout(finish, 20000);
+  r.onresult = e => { let f = '', p = ''; for (const x of e.results) (x.isFinal ? f += x[0].transcript : p += x[0].transcript); heardTxt = (f + p).trim(); $('heard').textContent = heardTxt; if (f && !p) finish(); else arm(1600) };
+  r.onend = finish;
+  r.onerror = e => { if (e.error !== 'no-speech' && e.error !== 'aborted') { heard('마이크를 쓸 수 없어요 (' + e.error + ')'); if (vOn()) say(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? '마이크 권한이 꺼져 있어요. 브라우저에서 마이크를 허용해 주세요.' : '마이크를 쓸 수 없어요.') } finish() };
+  micStop = finish;
+  try { if (vOn()) beep(880); r.start(); setMic(true); heard('듣고 있어요'); arm(8000) } catch (e) { ended = true; clearTimeout(maxT) }
 }
-function micToggle() { if (listening) return rec?.stop(); hush(); if (!manualStart) startGPS(true); micStart() }
+let micStop = () => { };
+function micToggle() { if (listening) return micStop(); hush(); if (!manualStart) startGPS(true); micStart() }
 function afterReply(done) { if (convo) done.then(() => { if (convo && !listening && !document.querySelector('dialog[open]')) micStart() }) }
 $('micBtn').onclick = micToggle; $('asstFab').onclick = micToggle;
 $('convoBtn').onclick = () => { setConvo(!convo); say(convo ? '연속 대화를 켰어요. 제 말이 끝나면 바로 다시 들어요. 끝내려면 그만이라고 말하세요.' : '연속 대화를 껐어요.').then(() => convo && micStart()) };
@@ -615,11 +627,10 @@ function syncV() {
   const blind = user?.type === 'blind', on = blind && !store.get('vscreen', false);
   $('vmode').hidden = !on; $('vToggle').hidden = !blind; $('vToggle').textContent = on ? '화면으로 보기' : '음성 모드'; document.body.classList.toggle('vmode-on', on);
   clearInterval(syncV.t); if (!blind) return;
-  let was = false, seen = null;
+  let seen = null;
   syncV.t = setInterval(() => {
     if (!user) return;
     if (!$('vmode').hidden) {
-      if (was !== listening) { beep(listening ? 880 : 520); was = listening }
       const sp = speechSynthesis.speaking;
       $('vState').textContent = listening ? '듣고 있어요' : sp ? '말하는 중이에요' : '화면을 누르고 말하세요';
       $('vText').textContent = listening ? heardTxt : (voice.last || '');
