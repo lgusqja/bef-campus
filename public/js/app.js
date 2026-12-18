@@ -44,6 +44,8 @@ const IC = {
   chev: svg('<path d="m9 6 6 6-6 6"/>'),
   pin: svg('<path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.800 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>'),
   clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  star: svg('<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6-4.5-4.2 6.1-.8z"/>'),
+  brief: svg('<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/>'),
 };
 const emptyHTML = (icon, text, btn) => `<div class="empty"><span class="eic">${IC[icon]}</span><p>${text}</p>${btn || ''}</div>`;
 const sheet = id => { const d = $(id); if (!d.open) d.showModal(); return d };
@@ -199,6 +201,11 @@ function renderHome() {
   if (mine.length) rows.push(`<button data-go="match" data-seg="mine"><span class="dot"></span><span><b>${esc(mine[0].title)}</b><small>${FLOW.find(f => f[0] === mine[0].status)[1]} 단계${mine.length > 1 ? ` · 외 ${mine.length - 1}건` : ''}</small></span>${IC.chev}</button>`);
   const c = nextClass(); if (c) rows.push(`<button data-next-class><span class="dot b"></span><span><b>${esc(c.c)}</b><small>${esc(c.when)} · ${esc(c.room)}</small></span>${IC.chev}</button>`);
   $('homeStatus').innerHTML = rows.join(''); $('homeStatus').hidden = !rows.length;
+  /* 바로가기: 메뉴 안쪽 화면을 홈에서 한 번에 연다 */
+  $('homeQuick').innerHTML = [['volunteer', 'star', '교외 봉사'], ['support', 'doc', '편의지원'], ['timetable', 'cal', '시간표'], ['jobs', 'brief', '채용정보'], ['report', 'flag', '제보']].map(q => `<button data-go="${q[0]}"><span class="ic">${IC[q[1]]}</span>${q[2]}</button>`).join('');
+  /* 도움 게시판 미리보기: 대기중을 먼저, 세 줄만 */
+  const board = [...matches.filter(m => m.status === 'open').sort((a, b) => a.when - b.when), ...matches.filter(m => m.status !== 'open').sort((a, b) => (a.status === 'done') - (b.status === 'done') || b.created - a.created)].slice(0, 3);
+  $('homeHelp').innerHTML = board.map(m => { const [lab, cls] = M_STATE(m), d = new Date(m.when); return `<button data-go="match" data-mid="${m.id}"><span class="status ${cls}">${lab}</span><b>${esc(m.title)}</b><small>${d.getMonth() + 1}/${d.getDate()}</small>${IC.chev}</button>` }).join('') || '<p class="note">올라온 요청이 없어요</p>';
   const ev = recMeetups().slice(0, 3);
   renderAcad('homeAcad', 'homeAcadH', 3);
   $('homeEvents').innerHTML = ev.map(x => eventRow(x.m)).join('') || emptyHTML('cal', '등록된 행사가 없어요', '<button class="btn sm alt" data-act="newevent">행사 등록</button>');
@@ -207,6 +214,7 @@ $('v-home').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'homeTalk') { tab('assist'); micToggle(); return }
   if (b.dataset.ev) return openEvent(b.dataset.ev);
+  if (b.dataset.mid) { mOpen.add(b.dataset.mid); tab('match'); showSeg('mx', 'mx-', 'find'); mFilt = '전체'; renderMatch(); $('mList').querySelector(`[data-mid="${b.dataset.mid}"]`)?.scrollIntoView({ block: 'center' }); return }
   if (b.dataset.act === 'newhelp') return openHelpForm();
   if (b.dataset.act === 'helplist') { tab('match'); showSeg('mx', 'mx-', 'find'); return }
   if (b.dataset.act === 'way') return tab('assist');
