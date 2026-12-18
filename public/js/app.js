@@ -3,6 +3,7 @@ import { $, esc, store, uid, DAYS, nowHM, ago, fmtDate, onBus, emit, DB, PROFILE
 import { PLACES, PL, OSM, loadCampus, createMap, routeTo, routeSummary, MODE_LABEL, dist, source, buildBlocks, offRoute, routePoints } from './map.js';
 import { retrieve, KB } from './rag.js';
 import { certHTML } from './cert.js';
+import { ACCESS, accessFor, SRC_A, WELL } from './access.js';
 import { score, recommend as recommendAll, FLOW, NEED2SKILL } from './matchcore.js';
 
 let user = getUser();
@@ -99,7 +100,8 @@ function renderHome() {
   $('feedFilter').innerHTML = kinds.map(k => `<button class="chip" data-fk="${k}" aria-pressed="${k === feedKind}">${k}</button>`).join('');
   const list = posts.filter(p => feedKind === '전체' || p.kind === feedKind).sort((a, b) => b.t - a.t);
   $('feed').innerHTML = list.map(p => `<article class="post"><div class="k">${esc(p.kind)}</div><h3>${esc(p.title)}</h3><div>${esc(p.body)}</div><div class="tags">${(p.tags || []).map(t => `<span>${esc(t)}</span>`).join('')}<span>${ago(p.t)}</span>${p.kind === '커뮤니티' ? `<button class="chip" data-like-post="${p.id}" style="min-height:30px;padding:2px 10px">공감 ${p.likes || 0}</button>` : ''}</div></article>`).join('') || '<div class="empty">글이 없어요</div>';
-  $('homeReps').innerHTML = openReps().slice(0, 4).map(r => `<div class="post" style="border-left:6px solid ${SEVC[r.sev]}"><div class="k" style="color:${SEVC[r.sev]}">${esc(PLACE_NAME[r.place])} · ${SEVT[r.sev]}</div><b>${esc(r.cat)}</b><div>${esc(r.summary)}</div><div class="note">대안: ${esc(r.advice)} · ${ago(r.t)}</div></div>`).join('') || '<div class="empty">열린 제보가 없어요</div>';
+  $('homeReps').innerHTML = openReps().slice(0, 4).map(r => `<div class="post" style="border-left:6px solid ${SEVC[r.sev]}"><div class="k" style="color:${SEVC[r.sev]}">${esc(PLACE_NAME[r.place])} · ${SEVT[r.sev]}</div><b>${esc(r.cat)}</b><div>${esc(r.summary)}</div><div class="note">대안: ${esc(r.advice)} · ${ago(r.t)}</div></div>`).join('') || '<div class="empty">지금 열린 제보가 없어요. 막힌 길을 보면 제보해 주세요</div>';
+  $('homeFacts').innerHTML = ACCESS.filter(a => a.place !== 'hakseul').map(a => `<div class="post" style="border-left:6px solid ${SEVC[a.sev]}"><div class="k" style="color:${SEVC[a.sev]}">${esc(PLACE_NAME[a.place])} · ${esc(a.cat)}</div><div>${esc(a.text)}</div></div>`).join('');
 }
 $('v-home').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -147,7 +149,7 @@ async function loadFac() {
 let FAC = [];
 const norm = s => String(s || '').replace(/동국대학교|동국대|\s|\(.*?\)/g, '');
 const facFor = p => FAC.find(f => f.name && norm(f.name).includes(norm(p.name)));
-const placeInfo = p => { const f = facFor(p); return [p.amen && '편의시설: ' + p.amen, p.osm, f && f.facilities.length ? '공공데이터: ' + f.facilities.slice(0, 8).join(', ') : ''].filter(Boolean).join('. ') };
+const placeInfo = p => { const f = facFor(p), ac = accessFor(p.id); return [p.amen && '편의시설: ' + p.amen, p.osm, ac.length && `현장 기록(${SRC_A.date} 보도): ` + ac.map(a => a.text).join(' '), WELL.includes(p.id) && '센터 설명: 시설이 비교적 잘 갖춰진 건물', f && f.facilities.length ? '공공데이터: ' + f.facilities.slice(0, 8).join(', ') : ''].filter(Boolean).join('. ') };
 
 const QA = [['시험시간 연장', '시험 2주 전까지'], ['강의자료 사전 제공', '대체자료 포함'], ['학습보조기기 대여', '확대기·노트북 등'], ['속기·수어통역 지원', '수업·특강'], ['이동 지원', '강의실 변경 포함'], ['개인별 교육지원계획 상담', '학기 초 일괄 신청']];
 /* ================= 통합 음성 비서 "베프" =================
@@ -192,6 +194,7 @@ function demoAssist(q, docs) {
     const d = docs[0], sent = d.text.split(/(?<=다\.)\s*/).slice(0, 3).join(' ');
     return { ...base, reply: `${/거기|그 ?건물/.test(q) && last?.dest ? PLACE_NAME[last.dest] + '에서 따로 하지 않고 앱에서 바로 신청할 수 있어요. ' : ''}「${d.title}」에 따르면, ${sent}${d.kind === '학교 절차' ? ' 이 절차는 예시라 최종 확인은 센터에서 해 주세요.' : ''}`, intent: 'support', steps: d.apply ? ['신청서 초안 만들기', '내용 확인 후 센터에 제출', '센터 검토 후 교수님께 협조 요청 발송'] : [], apply: d.apply || null, cite: [d.id] };
   }
+  if (hit && /엘리베이터|경사로|휠체어|접근|계단/.test(q) && !/가는 ?길|안내/.test(q)) { const ac = accessFor(hit.id); return { ...base, reply: ac.length ? `${ac.map(x => x.text).join(' ')} ${ac.find(x => x.advice)?.advice || ''} (${SRC_A.name} ${SRC_A.date} 기준)` : `${hit.name}의 접근성 현장 기록은 아직 없어요.${placeInfo(hit) ? ' ' + placeInfo(hit) + '.' : ''}`, intent: 'info', destination: hit.id } }
   if (/화장실/.test(q)) return mk(PL.lib, '장애인 화장실은 중앙도서관, 혜화관, 신공학관 등에 있어요. 가까운 중앙도서관으로 안내할게요.');
   if (/엘리베이터/.test(q) && !hit) { const b = blocks().filter(b => b.kind === 'elevator'); return { ...base, reply: b.length ? `${b.map(x => x.label).join(', ')} 상태예요. 휠체어 경로는 그 지점을 피해서 계산해요.` : '지금 고장으로 등록된 엘리베이터는 없어요.', intent: 'info' } }
   if (/밥|식당|점심|학식/.test(q)) return mk(PL.sangrok, '학생식당 상록원으로 안내할게요.');
@@ -208,7 +211,7 @@ function routeHTML(R) {
   if (!R) return `<div class="note" style="color:#333;margin-top:6px">지도 데이터가 연결되면 실제 길로 경로를 계산해요.</div>`;
   if (R.fail) return `<div class="route"><div class="sum">${esc(routeSummary(R))}</div>${modeBtns(R.mode)}</div>`;
   const reps = openReps().filter(x => x.place === R.dest.id);
-  return `<div class="route"><div class="sum">${esc(routeSummary(R))}</div>${R.avoided.length ? `<div class="tags">${R.avoided.map(b => `<span class="r">우회: ${esc(b.label)} · ${b.src}</span>`).join('')}</div>` : ''}${reps.length ? `<div class="warn">${reps.map(r => esc(r.cat + ': ' + r.advice)).join('<br>')}</div>` : ''}<ol>${R.steps.map((s, i) => `<li data-i="${i}">${esc(s.t)}</li>`).join('')}</ol>${modeBtns(R.mode)}<div class="row" style="margin-top:8px"><button class="btn sm" data-go="start">실시간 안내 시작 (GPS)</button><button class="btn y sm" data-go="sim">걷기 시뮬레이션</button><button class="btn alt sm" data-go="next">다음 안내 <kbd>N</kbd></button><button class="btn alt sm" data-go="stop">안내 끝</button>${DIORAMA_VIEW[R.dest.id] ? `<button class="btn alt sm" data-go="3d">도착지 3D로 미리 보기</button>` : ''}<button class="btn alt sm" data-go="match">같이 갈 사람 찾기</button></div><div class="note navstat" aria-live="polite"></div></div>`;
+  return `<div class="route"><div class="sum">${esc(routeSummary(R))}</div>${R.avoided.length ? `<div class="tags">${R.avoided.map(b => `<span class="r">우회: ${esc(b.label)} · ${b.src}</span>`).join('')}</div>` : ''}${reps.length ? `<div class="warn">${reps.map(r => esc(r.cat + ': ' + r.advice)).join('<br>')}</div>` : ''}${accessFor(R.dest.id).map(a => `<div class="fact"><b>${esc(a.cat)}</b> ${esc(a.text)}${a.advice ? ' <b>' + esc(a.advice) + '.</b>' : ''} <a href="${SRC_A.url}" target="_blank" rel="noopener">${SRC_A.name} ${SRC_A.date}</a></div>`).join('')}<ol>${R.steps.map((s, i) => `<li data-i="${i}">${esc(s.t)}</li>`).join('')}</ol>${modeBtns(R.mode)}<div class="row" style="margin-top:8px"><button class="btn sm" data-go="start">실시간 안내 시작 (GPS)</button><button class="btn y sm" data-go="sim">걷기 시뮬레이션</button><button class="btn alt sm" data-go="next">다음 안내 <kbd>N</kbd></button><button class="btn alt sm" data-go="stop">안내 끝</button>${DIORAMA_VIEW[R.dest.id] ? `<button class="btn alt sm" data-go="3d">도착지 3D로 미리 보기</button>` : ''}<button class="btn alt sm" data-go="match">같이 갈 사람 찾기</button></div><div class="note navstat" aria-live="polite"></div></div>`;
 }
 function showRoute(R, card) { ROUTE = R; stepIdx = -1; routeCard = card; map.route = R; map.stepAt = null; map.dest = R?.dest || map.dest; const box = card?.querySelector('.go-route'); if (box) box.innerHTML = routeHTML(R); if (R && !R.fail) map.fitRoute(R); else map.draw() }
 function navTo(p) {
@@ -257,7 +260,8 @@ async function assist(q, box) {
   let R = null;
   if (nav) { navStop(); map.dest = p; R = route(p); showRoute(R, card); if (R && !R.fail) pipe([...lastPipe, { t: '통제 지점 반영', d: blocks().map(b => b.label).join(', ') || '없음', st: 'done' }, { t: '실제 지도로 경로 계산', d: routeSummary(R), st: 'done' }]) }
   else if (out.intent === 'info' && p) { map.dest = p; map.focus(p.ll) }
-  const done = say(out.reply + (R && !R.fail ? ' ' + routeSummary(R) + '. 안내를 시작하려면 "시작"이라고 말하세요.' : '') + (sup && out.apply ? ' 신청서를 만들려면 "신청서 만들어 줘"라고 말하세요.' : ''));
+  const fact = nav && prof().mode === 'wheel' ? accessFor(p.id).filter(a => a.sev >= 2).map(a => a.text).join(' ') : '';
+  const done = say(out.reply + (fact && !out.reply.includes('엘리베이터') ? ' 참고로 ' + fact : '') + (R && !R.fail ? ' ' + routeSummary(R) + '. 안내를 시작하려면 "시작"이라고 말하세요.' : '') + (sup && out.apply ? ' 신청서를 만들려면 "신청서 만들어 줘"라고 말하세요.' : ''));
   PENDING = R && !R.fail ? { kind: 'nav', card } : sup && out.apply ? { kind: 'apply', type: out.apply } : null;
   if (out.intent === 'camera') { tab('map'); showSeg('mt', 'mt-', 'eye') }
   if (out.intent === 'where') openWhere();
@@ -371,7 +375,7 @@ const EYE_FMT = '\n반드시 아래 JSON 하나만 출력한다.\n{"speech":"읽
 const DEMO_EYE = {
   path: { speech: '정면 약 4미터에 유리 자동문이 있어요. 문 앞 오른쪽에 계단 두 칸이 있으니 왼쪽 경사로로 가세요.', hazards: ['오른쪽 계단 2칸'], text_found: [], next: '왼쪽으로 반 걸음 옮긴 뒤 직진하세요.' },
   read: { speech: '오른쪽 벽 표지판에 "엘리베이터, 강의실 3101에서 3120"이라고 적혀 있어요. 화살표는 왼쪽을 가리켜요.', hazards: [], text_found: ['엘리베이터', '3101~3120 →'], next: '왼쪽 복도로 약 10미터 가세요.' },
-  where: { speech: '유리문 위에 "원흥관" 간판이 보여요. 원흥관 1층 주출입구 앞이에요.', hazards: [], text_found: ['원흥관', 'WONHEUNG HALL'], next: '출발 위치를 원흥관으로 맞췄어요.', place: 'wonheung', floor: '1층' },
+  where: { speech: '(데모 응답) 간판에 "원흥관"이라고 적혀 있다고 가정한 예시예요. AI 키를 넣으면 실제 사진을 읽어요.', hazards: [], text_found: ['원흥관'], next: '', place: 'wonheung', floor: null },
   scene: { speech: '건물 1층 로비예요. 정면에 안내 데스크, 왼쪽에 엘리베이터 두 대가 있어요.', hazards: ['지나가는 사람'], text_found: [], next: '왼쪽 엘리베이터로 이동하세요.' }
 };
 async function grab() { const v = $('vid'), w = Math.min(1024, v.videoWidth || 1024), h = Math.round(w * (v.videoHeight || 768) / (v.videoWidth || 1024)); const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(v, 0, 0, w, h); return toImg(await new Promise(r => c.toBlob(r, 'image/jpeg', .8))) }

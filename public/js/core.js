@@ -20,12 +20,39 @@ bc && (bc.onmessage = e => listeners.forEach(f => f(e.data)));
 addEventListener('storage', e => { if (e.key?.startsWith('bef.')) listeners.forEach(f => f({ type: 'storage', data: e.key.slice(4) })) });
 
 /* ---------- 데이터 묶음 (시드 + 저장) ---------- */
-import { SEED } from './seed.js';
+import { SEED, SEED_VERSION } from './seed.js';
+/* 시드가 바뀌면 예전 시연 데이터(지어낸 제보 등)를 지운다. 로그인과 설정은 남긴다 */
+if (store.get('seedv', 0) !== SEED_VERSION) { Object.keys(SEED).forEach(k => localStorage.removeItem('bef.' + k)); store.set('seedv', SEED_VERSION) }
 export const DB = {
   load(k) { return store.get(k, null) ?? structuredClone(SEED[k]) },
-  save(k, v, why) { store.set(k, v); emit('db', { k, why }) },
-  reset() { Object.keys(SEED).forEach(k => localStorage.removeItem('bef.' + k)); emit('db', { k: '*' }) }
+  save(k, v, why) { store.set(k, v); emit('db', { k, why }); push(k, v) },
+  reset() { Object.keys(SEED).forEach(k => { localStorage.removeItem('bef.' + k); push(k, structuredClone(SEED[k])) }); emit('db', { k: '*' }) },
+  shared: false
 };
+/* 기기 간 공유: 서버(/api/db)에 저장소가 있으면 저장할 때 올리고 3초마다 바뀐 것을 받아 온다.
+   서버가 없거나 저장소가 없으면 조용히 브라우저 저장소만 쓴다(같은 브라우저의 탭끼리는 BroadcastChannel로 공유). */
+const SHARED = ['reports', 'matches', 'helpers', 'supports', 'posts', 'sos', 'closures'];
+let ver = store.get('dbver', {}), pushing = 0;
+async function push(k, v) {
+  if (!DB.shared || !SHARED.includes(k)) return;
+  pushing++;
+  try { const r = await fetch('/api/db', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ k, value: v }) }); const j = await r.json(); if (j.v) { ver[k] = j.v; store.set('dbver', ver) } } catch (e) { }
+  pushing--;
+}
+async function pull(first) {
+  if (pushing) return;
+  try {
+    const r = await fetch('/api/db'); if (!r.ok) return; const j = await r.json(); if (!j.persistent) return;
+    DB.shared = true; let changed = false;
+    for (const k of SHARED) {
+      if (j.v[k] === undefined) { if (first) push(k, DB.load(k)); continue }   /* 서버가 비어 있으면 이 기기의 데이터를 올린다 */
+      if (j.v[k] !== ver[k]) { store.set(k, j.d[k]); ver[k] = j.v[k]; changed = true }
+    }
+    if (changed) { store.set('dbver', ver); listeners.forEach(f => f({ type: 'db', data: { k: '*' } })) }
+    if (first) emit('shared', true);
+  } catch (e) { }
+}
+pull(true).then(() => setInterval(pull, 3000));
 
 /* ---------- 사용자 ---------- */
 export const PROFILES = {
