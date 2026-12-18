@@ -92,7 +92,7 @@ $('loginForm').onsubmit = e => {
   if (role === 'helper') { const h = { id: uid('h'), name: user.name, dept: '동국대학교', skills: picks, manner: 5, hours: 0, done: 0, rate: 1, verified: false, near: 'newEng' }; helpers.push(h); DB.save('helpers', helpers); user.hid = h.id }
   finishLogin();
 };
-function finishLogin() { setUser(user); voice.set(user.type !== 'deaf'); syncVoice(); $('login').close(); syncHeader(); renderAll(); syncV(); say(`${user.name}님, 베프캠퍼스에 오신 걸 환영해요.` + (user.type === 'blind' ? ' 화면 어디든 누르고 말하세요. 뭐 할 수 있어, 라고 물으면 할 수 있는 일을 알려 드려요.' : '')) }
+function finishLogin() { setUser(user); voice.set(user.type !== 'deaf'); syncVoice(); $('login').close(); syncHeader(); renderAll(); syncV(); say(`${user.name}님, 베프캠퍼스에 오신 걸 환영해요.` + (user.type === 'blind' ? ' 화면 어디든 누른 채로 말하고, 다 말하면 손을 떼세요. 뭐 할 수 있어, 라고 물으면 할 수 있는 일을 알려 드려요.' : '')) }
 
 /* ================= 홈 ================= */
 const ICON = {
@@ -444,8 +444,8 @@ function micStart() {
     setMic(false); if (vOn()) beep(520);
     if (heardTxt) { heard('들은 말: ' + heardTxt); ask(heardTxt) } else if (convo) heard('말이 없어서 듣기를 멈췄어요. 다시 누르면 들어요');
   };
-  const arm = ms => { clearTimeout(quietT); quietT = setTimeout(finish, ms) };
-  const maxT = setTimeout(finish, 10000);
+  const arm = ms => { clearTimeout(quietT); if (!micHold) quietT = setTimeout(finish, ms) };   /* 누르고 있는 동안에는 조용해도 끝내지 않는다 */
+  const maxT = setTimeout(finish, micHold ? 20000 : 10000);
   r.onresult = e => { let f = '', p = ''; for (const x of e.results) (x.isFinal ? f += x[0].transcript : p += x[0].transcript); heardTxt = (f + p).trim(); $('heard').textContent = heardTxt; hearing(true); arm(f && !p ? 900 : 1600) };   /* 사파리는 말하는 도중에도 확정 표시를 보내는 경우가 있어, 확정돼도 잠깐 더 기다린다 */
   /* 소리가 잡히는 동안에는 음성 모드 화면이 빠르게 깜빡인다(말소리 시작·끝 신호와 인식 결과가 올 때) */
   let hearT = null; const hearing = on => { clearTimeout(hearT); $('vmode').classList.toggle('hear', on); if (on) hearT = setTimeout(() => $('vmode').classList.remove('hear'), 1200) };
@@ -453,9 +453,12 @@ function micStart() {
   r.onend = finish;
   r.onerror = e => { if (e.error !== 'no-speech' && e.error !== 'aborted') { heard('마이크를 쓸 수 없어요 (' + e.error + ')'); if (vOn()) say(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? '마이크 권한이 꺼져 있어요. 브라우저에서 마이크를 허용해 주세요.' : '마이크를 쓸 수 없어요.') } finish() };
   micStop = finish;
+  micQuiet = () => arm(heardTxt ? 1600 : 5000);
+  /* 손을 떼면: 인식기에 그만 듣고 지금까지 들은 말을 확정하라고 한 뒤 바로 처리한다(확정이 안 와도 0.6초 뒤에는 처리) */
+  micRelease = () => { clearTimeout(quietT); try { r.stop() } catch (e) { } quietT = setTimeout(finish, 600) };
   try { if (vOn()) beep(880); r.start(); setMic(true); heard('듣고 있어요'); arm(5000) } catch (e) { ended = true; clearTimeout(maxT) }
 }
-let micStop = () => { };
+let micStop = () => { }, micQuiet = () => { }, micRelease = () => { }, micHold = false;
 function micToggle() { if (listening) return micStop(); hush(); if (!manualStart) startGPS(true); micStart() }
 function afterReply(done) { if (convo && vOn()) done.then(() => { if (convo && vOn() && !listening && !document.querySelector('dialog[open]')) micStart() }) }
 $('micBtn').onclick = micToggle; $('asstFab').onclick = micToggle;
@@ -621,7 +624,7 @@ function syncV() {
     if (!user) return;
     if (!$('vmode').hidden) {
       const sp = speechSynthesis.speaking;
-      $('vState').textContent = listening ? '듣고 있어요' : sp ? '말하는 중이에요' : '화면을 누르고 말하세요';
+      $('vState').textContent = listening ? '듣고 있어요' : sp ? '말하는 중이에요' : '누른 채로 말하세요';
       $('vText').textContent = listening ? heardTxt : (voice.last || '');
       $('vmode').classList.toggle('live', listening); $('vmode').classList.toggle('talk', sp && !listening);
     }
@@ -631,7 +634,18 @@ function syncV() {
     if (!listening && !speechSynthesis.speaking || !seen) seen = now;
   }, 400);
 }
-$('vmode').onclick = () => { if (!convo) setConvo(true); micToggle() };
+/* 꾹 누르고 있는 동안 듣고, 손을 떼면 바로 처리한다. 짧게 톡 누르면 예전처럼 듣기 시작하고 말이 멈추면 처리한다 */
+let vDown = 0;
+$('vmode').onpointerdown = e => {
+  if (!convo) setConvo(true);
+  if (listening) { vDown = 0; return micStop() }
+  vDown = Date.now(); try { $('vmode').setPointerCapture(e.pointerId) } catch (err) { }
+  hush(); if (!manualStart) startGPS(true); micHold = true; micStart();
+};
+const vUp = () => { if (!vDown) return; const held = Date.now() - vDown; vDown = 0; micHold = false; if (!listening) return; held >= 400 ? micRelease() : micQuiet() };
+$('vmode').onpointerup = vUp; $('vmode').onpointercancel = vUp;
+$('vmode').onclick = e => { if (e.detail === 0) micToggle() };   // 키보드·화면 읽기 프로그램으로 눌렀을 때
+$('vmode').oncontextmenu = e => e.preventDefault();
 $('vToggle').onclick = () => { const toScreen = !$('vmode').hidden; vScreen(toScreen); say(toScreen ? '화면 모드예요.' : '음성 모드예요. 화면 어디든 누르고 말하세요.') };
 syncV();
 
