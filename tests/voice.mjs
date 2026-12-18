@@ -58,7 +58,19 @@ const screen = voiceScreen({
   onListen(){}, exit(){}, cancel(){}
 });
 screen.show(true);
+assert.match(voice.last, /음성 모드/);
+elements.vMenu.open = true;
+elements.vmode.onclick();
+assert.equal(elements.vMenu.open, false);
+assert.equal(rec, undefined);
+elements.vMenu.open = true;
+elements.vKeyboard.onclick();
+assert.equal(elements.vMenu.open, false);
+assert.equal(elements.vForm.hidden, false);
+elements.vKeyboard.onclick();
+assert.equal(elements.vForm.hidden, true);
 screen.toggle();
+assert.equal(elements.vState.textContent, '듣고 있어요');
 assert.equal(rec.lang,'ko-KR');
 rec.onresult({ results:[[{transcript:'정문에서'}],[{transcript:'중앙도서관까지'}]] });
 screen.toggle();
