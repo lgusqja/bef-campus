@@ -52,7 +52,7 @@ document.querySelectorAll('dialog.sheet').forEach(d => d.addEventListener('click
 
 /* ================= 공통: 탭, 헤더 ================= */
 /* 아래 탭은 5개 묶음이고, 묶음 안에 하위 화면이 있으면 위쪽에 작은 전환 버튼을 띄운다 */
-const GROUPS = { home: [['home', '홈']], together: [['together', '행사']], help: [['match', '도움'], ['volunteer', '교외 봉사'], ['support', '편의지원']], way: [['assist', '길 찾기'], ['eye', '카메라'], ['report', '제보']], me: [['profile', '내 활동'], ['timetable', '시간표'], ['jobs', '채용정보']] };
+const GROUPS = { home: [['home', '홈']], together: [['together', '행사']], help: [['match', '도움'], ['volunteer', '교외 봉사'], ['support', '편의지원']], way: [['assist', '길 찾기']], report: [['report', '제보']], me: [['profile', '내 활동'], ['timetable', '시간표'], ['jobs', '채용정보']] };
 const VIEWS = Object.values(GROUPS).flat().map(x => x[0]);
 const groupOf = v => Object.keys(GROUPS).find(g => GROUPS[g].some(x => x[0] === v)) || 'home';
 const volunteers = volunteerView(() => TT);
@@ -285,8 +285,8 @@ const QA = [['시험시간 연장', '시험 2주 전까지'], ['강의자료 사
 const SYS_ASSIST = () => `너는 동국대학교 서울캠퍼스 장애학생을 돕는 음성 비서 "베프"다. 길 안내, 편의지원 행정 안내, 배리어 제보, 동행 매칭, 긴급 호출을 한 대화에서 처리한다.
 규칙:
 - 답은 ${user?.type === 'deaf' ? '화면에 글로 보인다' : '소리로 읽힌다'}. 2~4문장, 짧고 구체적으로. 최근 대화를 이어받아 "거기", "그 건물" 같은 말을 이해한다.
-- 지금 어디 있는지 묻는 말(여기 어디야, 내 위치 알려 줘, GPS로 어디인지)은 intent를 where로 한다. 앱이 GPS로 답한다. camera는 사용자가 앞을 봐 달라거나 사진·카메라를 말했을 때만 고른다.
-- intent는 하나만 고른다: navigate(어디로 가고 싶다) | info(건물·시설 정보) | support(시험 편의, 강의자료, 보조기기, 속기·수어, 이동 지원, 장학, 봉사시간 등 제도·행정 질문) | report(고장·공사·막힌 길 제보) | camera(앞을 봐 달라) | where(여기가 어딘지 모르겠다) | match(이동 동행·대필 같은 도움이 필요하다) | together(축제, 공연, 특강 같은 학교 행사에 가고 싶다) | sos(위급하다) | other.
+- 지금 어디 있는지 묻는 말(여기 어디야, 내 위치 알려 줘, GPS로 어디인지)은 intent를 where로 한다. 앱이 GPS로 답한다.
+- intent는 하나만 고른다: navigate(어디로 가고 싶다) | info(건물·시설 정보) | support(시험 편의, 강의자료, 보조기기, 속기·수어, 이동 지원, 장학, 봉사시간 등 제도·행정 질문) | report(고장·공사·막힌 길 제보) | where(여기가 어딘지 모르겠다) | match(이동 동행·대필 같은 도움이 필요하다) | together(축제, 공연, 특강 같은 학교 행사에 가고 싶다) | sos(위급하다) | other.
 - navigate, info: 목적지는 장소 목록의 id에서만 고른다. 경로를 자세히 설명하지 않는다(앱이 실제 지도로 계산한다). 목적지 정보와 주의 사항만 말한다. 통제(고장·공사)가 목적지나 가는 길에 관련되면 반드시 경고한다.
 - support: 반드시 [검색된 문서] 안의 내용만 근거로 답한다. 문서에 없는 기한, 금액, 연락처는 지어내지 않고 "센터 확인이 필요해요"라고 말한다. "학교 절차" 문서는 예시 규정일 수 있으니 최종 확인은 센터에서 한다고 한 번만 짧게 덧붙인다. 해야 할 일을 steps에, 신청이 필요한 제도면 apply에 신청 종류(${QA.map(q => q[0]).join(', ')} 중 하나)를, 근거로 쓴 문서 id를 cite에 넣는다.
 - 층을 말하면(예: 신공학관 5층) 장소 정보의 엘리베이터 운행 층을 보고 어느 엘리베이터를 타야 하는지, 타면 안 되는 엘리베이터는 무엇인지 알려 준다. 건물 사이 실내 연결이 도움이 되면 알려 주되, 계단 연결은 휠체어·보행 보조 사용자에게 권하지 않는다.
@@ -330,7 +330,6 @@ function demoAssist(q, docs, plan) {
   if (/고장|제보|막혔|공사/.test(q)) return { ...base, reply: '제보 화면을 열게요. 사진과 설명을 올리면 다른 학생들의 경로가 바로 그 지점을 피해 가요.', intent: 'report' };
   if (/축제|공연|행사|특강|체육대회|전시|콘서트/.test(q)) { const ms = recMeetups().slice(0, 2); return { ...base, reply: ms.length ? `곧 열리는 행사는 ${ms.map(x => `${x.m.sample?'예시 행사, ':''}${x.m.title}(${PLACE_NAME[x.m.place]}, ${isBF(x.m) ? '배리어프리 행사' : ACC_LABEL[x.a]})`).join(', ')}예요. 가고 싶으면 행사 카드에서 '가고 싶어요'를 누르면 동행해 줄 학생과 이어져요.` : '지금 등록된 학교 행사가 없어요.', intent: 'together' } }
   if (/동행|도와줄|도우미 ?(구|찾|필요)|대필|데려다|같이 ?가/.test(q)) return { ...base, reply: '도움 요청을 쓰면 AI가 잘 맞는 학생을 추천해요. 도와준 학생은 센터 승인 후 봉사시간으로 인정받아요.', intent: 'match' };
-  if (/앞에|카메라|보여 ?줘|읽어/.test(q)) return { ...base, reply: '카메라 눈을 켤게요. 휴대폰을 앞으로 들고 찍기를 누르세요.', intent: 'camera' };
   if (RE_SUP.test(q) && docs[0] && !(hit && /가는 ?길|어디|안내/.test(q))) {
     const d = docs[0], sent = d.text.split(/(?<=다\.)\s*/).slice(0, 3).join(' ');
     return { ...base, reply: `${/거기|그 ?건물/.test(q) && last?.dest ? PLACE_NAME[last.dest] + '에서 따로 하지 않고 앱에서 바로 신청할 수 있어요. ' : ''}「${d.title}」에 따르면, ${sent}${d.kind === '학교 절차' ? ' 이 절차는 예시라 최종 확인은 센터에서 해 주세요.' : ''}`, intent: 'support', steps: d.apply ? ['신청서 초안 만들기', '내용 확인 후 센터에 제출', '센터 검토 후 교수님께 협조 요청 발송'] : [], apply: d.apply || null, cite: [d.id] };
@@ -415,7 +414,6 @@ function quickCommand(q) {
   if (/^(다시|다시말해줘|다시들려줘|뭐라고)/.test(s)) { say(voice.last); return true }
   if (/^(그만|멈춰|조용|안내끝|안내종료|대화끝)/.test(s)) { hush(); navStop(); setConvo(false); toast('안내와 연속 대화를 멈췄어요'); return true }
   if (/살려|위급|응급|쓰러|SOS|에스오에스|긴급호출/i.test(s)) { $('sosBtn').click(); return true }
-  if (/(사진|카메라|간판).*(어디|위치)|(어디|위치).*(사진|카메라|찍)/.test(s)) { openWhere(); return true }
   if (/여기(가|는)?어디|내위치|지금어디|현재위치|어디(에)?있(어|는지|냐)|위치(알려|확인|가어디)/.test(s)) { whereAmI(); return true }
   return false;
 }
@@ -435,8 +433,8 @@ async function whereAmI() {
     text += acc + (gpsAcc > 40 ? ' 오차가 커서 정확하지 않을 수 있어요. 간판을 찍어 확인할 수도 있어요.' : '');
     cam = gpsAcc > 40; map.me = ll; map.meAcc = NAV.sim ? 0 : gpsAcc; map.focus(ll, .35);
     pipe([{ t: '위치 확인 (GPS)', d: `${ll.map(v => v.toFixed(5)).join(', ')}${gpsAcc ? ' · 오차 ' + gpsAcc + 'm' : ''}`, st: 'done' }, { t: '가까운 건물 찾기', d: near.slice(0, 3).map(x => `${x.p.name} ${x.d}m`).join(', '), st: 'done' }]);
-  } else { text = `위치를 잡지 못했어요. 실내이거나 위치 권한이 꺼져 있을 수 있어요. 지금은 ${PL[$('startSel').value]?.name || '신공학관'}을 출발점으로 쓰고 있어요. 건물 간판을 카메라로 찍으면 위치를 확인해 드릴게요.`; cam = true }
-  addMsg(box, 'a', `<div>${esc(text)}</div>${cam ? '<div class="row" style="margin-top:8px"><button class="btn alt sm" data-where-cam>카메라로 간판 찍어 확인하기</button></div>' : ''}`);
+  } else { text = `위치를 잡지 못했어요. 실내이거나 위치 권한이 꺼져 있을 수 있어요. 지금은 ${PL[$('startSel').value]?.name || '신공학관'}을 출발점으로 쓰고 있어요.`; }
+  addMsg(box, 'a', `<div>${esc(text)}</div>`);
   HIST = [...HIST, { q: '여기 어디야', a: text }].slice(-6);
   afterReply(say(text));
 }
@@ -479,7 +477,6 @@ async function assist(q, box) {
   const fact = nav && prof().mode === 'wheel' ? accessFor(p.id).filter(a => a.sev >= 2).map(a => a.text).join(' ') : '';
   const done = say(out.reply + (fact && !out.reply.includes('엘리베이터') ? ' 참고로 ' + fact : '') + (R && !R.fail ? ' ' + routeSummary(R) + '. 안내를 시작하려면 "시작"이라고 말하세요.' : '') + (sup && out.apply ? ' 신청서를 만들려면 "신청서 만들어 줘"라고 말하세요.' : ''));
   PENDING = R && !R.fail ? { kind: 'nav', card } : sup && out.apply ? { kind: 'apply', type: out.apply } : null;
-  if (out.intent === 'camera') { tab('eye') }
   if (out.intent === 'report') { tab('report'); $('repText').value = q; if (p) $('repPlace').value = p.id }
   if (out.intent === 'sos') $('sosBtn').click();
   afterReply(done);
@@ -569,7 +566,6 @@ $('chat').addEventListener('click', e => {
   if (b.dataset.jump === 'timetable') tab('timetable');
   if (b.dataset.jump === 'match') openHelpForm();
   if (b.dataset.jump === 'together') tab('together');
-  if (b.hasAttribute('data-where-cam')) openWhere();
 });
 ['다음 강의실까지 경로 안내해 줘', '공강에 할 봉사활동 찾아줘', '명진관 가는 길', '여기 어디야', '신공학관 5층 엘리베이터', '시험시간 연장 신청'].forEach(c => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = c; b.onclick = () => ask(c); $('chips').append(b) });
 function ask(q,box) {
@@ -1308,7 +1304,7 @@ $('aiStat').onclick = () => DEBUG ? openSettings() : AI.init().then(syncHeader);
 $('dlg').onclose = () => { if ($('dlg').returnValue !== 'save') return; saveSettings({ prov: $('prov').value, base: $('base').value || 'https://api.openai.com/v1', model: $('model').value.trim(), key: $('apikey').value.trim() }); syncHeader() };
 addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
-  const i = '1234567'.indexOf(e.key); if (i >= 0) return tab(['home','together','match','support','assist','eye','report'][i]);
+  const i = '123456'.indexOf(e.key); if (i >= 0) return tab(['home','together','match','support','assist','report'][i]);
   if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); micToggle() }
   else if ((e.key === 'c' || e.key === 'C') && $('v-eye').classList.contains('on')) $('snap').click();
   else if (e.key === 'n' || e.key === 'N') goStep(stepIdx + 1);
