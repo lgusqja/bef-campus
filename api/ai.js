@@ -52,7 +52,10 @@ export default async function handler(req, res) {
     const { system = '', user = '', image = null } = await readBody(req);
     if (system.length + user.length > 20000) return send(res, 413, { error: '입력이 너무 길어요' });
     const t0 = Date.now();
-    const text = await call({ system, user, image });
+    /* 과부하(429·5xx)는 잠깐 쉬고 한 번 더 시도한다 */
+    let text;
+    try { text = await call({ system, user, image }) }
+    catch (e) { if (!/ (429|5\d\d) /.test(' ' + e.message + ' ')) throw e; await new Promise(r => setTimeout(r, 700)); text = await call({ system, user, image }) }
     send(res, 200, { text, model: MODEL, ms: Date.now() - t0 });
   } catch (e) {
     send(res, 502, { error: String(e.message || e) });

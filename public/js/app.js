@@ -100,13 +100,31 @@ function startLL() { if (NAV.on && POS) return POS; const v = $('startSel').valu
 const route = (dest, mode) => routeTo(dest, { start: startLL(), mode: mode || prof().mode, speed: prof().speed, clock: user?.type === 'blind', blocks: blocks() });
 function refreshSelects() {
   $('repPlace').innerHTML = placeOptions($('repPlace').value || 'main');
-  const sv = $('startSel').value || store.get('start', 'newEng');
-  $('startSel').innerHTML = `<option value="gps">현재 GPS 위치</option>` + PLACES.filter(p => p.ll || !OSM).map(p => `<option value="${p.id}">${esc(p.name)}${p.id === 'newEng' ? ' (시연장)' : ''}</option>`).join('');
+  const sv = $('startSel').value || store.get('startB', 'newEng');
+  $('startSel').innerHTML = `<option value="gps">현재 위치 (자동)</option>` + PLACES.filter(p => p.ll || !OSM).map(p => `<option value="${p.id}">${esc(p.name)}${p.id === 'newEng' ? ' (시연장)' : ''}</option>`).join('');
   $('startSel').value = PL[sv] || sv === 'gps' ? sv : 'newEng';
   map.me = startLL();
 }
-$('startSel').onchange = () => { navStop(); const v = $('startSel').value; store.set('start', v); if (v === 'gps') startGPS(); map.me = startLL(); if (ROUTE && !ROUTE.fail) showRoute(route(ROUTE.dest, ROUTE.mode), routeCard); map.draw() };
-function startGPS() { if (!navigator.geolocation) return say('이 기기에서는 위치를 쓸 수 없어요.'); if (gpsOn) return; gpsOn = true; navigator.geolocation.watchPosition(p => { const ll = [p.coords.latitude, p.coords.longitude]; if (dist(ll, [37.558, 126.999]) < 1500) { GPS = ll; if (!NAV.sim) onPos(ll) } else if (!GPS) say('지금 위치가 캠퍼스 밖이라 신공학관을 출발점으로 쓸게요.') }, () => say('위치 권한이 없어 신공학관을 출발점으로 쓸게요.'), { enableHighAccuracy: true }) }
+$('startSel').onchange = () => { navStop(); const v = $('startSel').value; manualStart = v !== 'gps'; if (v !== 'gps') { store.set('startB', v); gpsNote('고른 건물을 출발점으로 써요') } if (v === 'gps') { gpsOn && GPS ? gpsNote(`현재 위치를 출발점으로 쓰고 있어요 (오차 약 ${gpsAcc}m)`) : startGPS() } map.me = startLL(); if (ROUTE && !ROUTE.fail) showRoute(route(ROUTE.dest, ROUTE.mode), routeCard); map.draw() };
+/* 위치는 알아서 잡는다: 권한이 있으면 켜자마자, 없으면 처음 묻거나 마이크를 누를 때 한 번 요청한다.
+   캠퍼스 안에서 잡히면 출발점을 자동으로 "현재 위치"로 바꾸고, 못 잡거나 캠퍼스 밖이면 고른 건물(또는 "여기 어디야")을 쓴다.
+   사용자가 출발 건물을 직접 고르면 그 선택을 존중해 자동으로 덮어쓰지 않는다. */
+let manualStart = false, gpsAcc = 0;
+const gpsNote = t => { const el = $('gpsNote'); if (el) el.textContent = t };
+function startGPS(quiet) {
+  if (!navigator.geolocation) { if (!quiet) say('이 기기에서는 위치를 쓸 수 없어요.'); return gpsNote('이 기기는 위치를 지원하지 않아요') }
+  if (gpsOn) return; gpsOn = true; gpsNote('위치 확인 중…');
+  navigator.geolocation.watchPosition(p => {
+    const ll = [p.coords.latitude, p.coords.longitude]; gpsAcc = Math.round(p.coords.accuracy || 0);
+    if (dist(ll, [37.558, 126.999]) < 1500) {
+      const first = !GPS; GPS = ll;
+      if (first && !manualStart && !NAV.on && $('startSel').value !== 'gps') { $('startSel').value = 'gps'; map.me = ll; if (ROUTE && !ROUTE.fail) showRoute(route(ROUTE.dest, ROUTE.mode), routeCard) }
+      gpsNote($('startSel').value === 'gps' ? `현재 위치를 출발점으로 쓰고 있어요 (오차 약 ${gpsAcc}m)` : `위치 확인됨 (오차 약 ${gpsAcc}m)`);
+      if (!NAV.sim) onPos(ll);
+    } else { if (!GPS) { gpsNote('지금은 캠퍼스 밖이라 고른 건물을 출발점으로 써요'); if ($('startSel').value === 'gps') { $('startSel').value = store.get('startB', 'newEng'); map.me = startLL(); map.draw() } if (!quiet) say('지금 위치가 캠퍼스 밖이라 고른 건물을 출발점으로 쓸게요.') } }
+  }, e => { gpsOn = false; gpsNote(e.code === 1 ? '위치 권한이 꺼져 있어 고른 건물을 출발점으로 써요' : '위치를 잡지 못해 고른 건물을 출발점으로 써요. 실내라면 "여기 어디야"로 맞출 수 있어요'); if ($('startSel').value === 'gps' && !GPS) { $('startSel').value = store.get('startB', 'newEng'); map.me = startLL(); map.draw() } if (!quiet) say('위치를 잡지 못해 고른 건물을 출발점으로 쓸게요.') }, { enableHighAccuracy: true, maximumAge: 5000 });
+}
+function autoGPS() { if (gpsOn || !navigator.geolocation) return; if (navigator.permissions?.query) navigator.permissions.query({ name: 'geolocation' }).then(s => { if (s.state === 'granted') startGPS(true) }).catch(() => { }); }
 async function initMap() {
   const ok = await loadCampus();
   $('mapSrc').textContent = ok ? source : '지도 데이터를 불러오지 못했어요'; $('mapSrc').title = ok ? `건물 ${OSM.buildings.length} · 길 ${OSM.ways.length} · 공식 건물 ${PLACES.filter(p => p.ll).length}/${PLACES.length} 연결` : '';
@@ -222,12 +240,12 @@ function quickCommand(q) {
 }
 function openWhere() { tab('eye'); setCamMode('where'); say('여기 어디야 모드예요. 건물 간판이나 안내판이 보이게 찍어 주세요.').then(() => { if (stream) $('snap').click() }) }
 async function assist(q, box) {
-  q = (q || '').trim(); if (!q) return; hush();
+  q = (q || '').trim(); if (!q) return; hush(); if (!manualStart) startGPS(true);
   box ||= $('v-support').classList.contains('on') ? 'supChat' : 'chat';
   addMsg(box, 'u', esc(q));
   if (quickCommand(q)) return afterReply(Promise.resolve());
   const docs = retrieve(q, 3), plan = tripPlan(q);
-  const { out } = await run({
+  const { out, used } = await run({
     input: q, context: [
       ...(plan ? [{ t: '층 이동 방법 계산 (등록된 엘리베이터·실내 연결)', d: plan.text }] : []),
       { t: `규정 검색 (BM25 · 문서 ${KB.length}건 중 상위 ${docs.length}건)`, html: docs.length ? `<ol style="margin:4px 0 0;padding-left:18px">${docs.map(d => `<li>${esc(d.title)} <span class="note">· ${esc(d.kind)} · 점수 ${d.score}</span></li>`).join('')}</ol>` : '관련 문서 없음' },
@@ -245,7 +263,7 @@ async function assist(q, box) {
     h += `${steps.length ? `<ol style="margin:8px 0 0;padding-left:20px">${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}${out.apply ? `<div class="row" style="margin-top:10px"><button class="btn y sm" data-apply-type="${esc(out.apply)}">${esc(out.apply)} 신청서 만들기</button></div>` : ''}<details class="src" open><summary>근거 문서 ${(cites.length ? cites : docs).length}건</summary><ol>${(cites.length ? cites : docs).map(d => `<li><b>${esc(d.title)}</b> · ${esc(d.src)}</li>`).join('')}</ol></details>`;
   }
   if (out.intent === 'match') h += `<div class="row" style="margin-top:8px"><button class="btn y sm" data-jump="match">동행 요청 쓰기</button></div>`;
-  h += `<div class="meta">${esc(AI.label())}</div>`;
+  h += `<div class="meta">${used === 'demo' && AI.mode() !== 'demo' ? 'AI 연결이 잠시 끊겨 기본 응답으로 답했어요' : esc(AI.label())}</div>`;
   const card = addMsg(box, 'a', h);
   let R = null;
   if (nav) { navStop(); map.dest = p; R = route(p); showRoute(R, card); if (R && !R.fail) pipe([...lastPipe, { t: '통제 지점 반영', d: blocks().map(b => b.label).join(', ') || '없음', st: 'done' }, { t: '실제 지도로 경로 계산', d: routeSummary(R), st: 'done' }]) }
@@ -344,7 +362,7 @@ function micStart() {
   rec.onerror = e => { if (e.error !== 'no-speech') heard('마이크를 쓸 수 없어요 (' + e.error + '). 입력창을 써 주세요.') };
   try { rec.start(); setMic(true); heard('듣고 있어요') } catch (e) { }
 }
-function micToggle() { if (listening) return rec?.stop(); hush(); micStart() }
+function micToggle() { if (listening) return rec?.stop(); hush(); if (!manualStart) startGPS(true); micStart() }
 function afterReply(done) { if (convo) done.then(() => { if (convo && !listening && !document.querySelector('dialog[open]')) micStart() }) }
 $('micBtn').onclick = micToggle; $('asstFab').onclick = micToggle;
 $('convoBtn').onclick = () => { setConvo(!convo); say(convo ? '연속 대화를 켰어요. 제 말이 끝나면 바로 다시 들어요. 끝내려면 그만이라고 말하세요.' : '연속 대화를 껐어요.').then(() => convo && micStart()) };
@@ -377,7 +395,7 @@ async function look(img) {
   let fix = '';
   if (camMode === 'where' && PL[out.place]?.ll) {
     /* 사진으로 알아낸 건물을 현재 위치로 삼는다: 실내처럼 GPS가 안 잡히는 곳의 보완 */
-    const p = PL[out.place]; navStop(); $('startSel').value = p.id; store.set('start', p.id); map.me = p.ll;
+    const p = PL[out.place]; navStop(); $('startSel').value = p.id; store.set('startB', p.id); manualStart = true; gpsNote(`사진으로 확인한 ${p.name}을 출발점으로 써요`); map.me = p.ll;
     fix = ` 현재 위치를 ${p.name}${out.floor ? ' ' + out.floor : ''}(으)로 맞췄어요.`;
     $('eyeOut').insertAdjacentHTML('beforeend', `<div class="tags"><span class="y">위치 확인: ${esc(p.name)}${out.floor ? ' ' + esc(out.floor) : ''}</span></div>`);
     pipe([...lastPipe, { t: '사진으로 위치 확정', d: `${p.name} → 지도 출발점 갱신${ROUTE && !ROUTE.fail ? ', 경로 재계산' : ''}`, st: 'done' }]);
@@ -638,5 +656,5 @@ addEventListener('hashchange', () => { const h = location.hash.slice(1); if (VIE
 if (!user) openLogin();
 addMsg('chat', 'a', `<div>베프예요. 가고 싶은 곳, 지원 제도, 제보를 말로 물어보세요. 고장 난 엘리베이터와 공사 구간은 피해서 경로를 계산하고, 걸어가는 동안 위치를 따라가며 안내해요.</div><div class="meta">스페이스 바: 마이크 · N: 다음 안내 · R: 다시 듣기 · "여기 어디야", "다음", "그만"</div>`);
 AI.init().then(syncHeader);
-initMap().then(() => { if (ROUTE) map.draw() });
+initMap().then(() => { if (ROUTE) map.draw(); autoGPS() });
 loadFac();
