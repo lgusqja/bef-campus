@@ -63,7 +63,7 @@ function showSeg(attr, prefix, v) {
 segs('mx', 'mx-');
 
 $('prof').innerHTML = Object.entries(PROFILES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
-$('prof').onchange = () => { if (user) { user.type = $('prof').value; setUser(user) } else store.set('gtype', $('prof').value); voice.set(myType() !== 'deaf'); syncVoice(); syncHeader(); if (ROUTE && !ROUTE.fail) showRoute(route(ROUTE.dest), routeCard); say(prof().label + ' 프로필로 바꿨어요. 경로는 ' + MODE_LABEL[prof().mode] + ' 기준이에요.') };
+$('prof').onchange = () => { if (user) { user.type = $('prof').value; setUser(user) } else store.set('gtype', $('prof').value); voice.set(myType() !== 'deaf'); syncVoice(); syncHeader(); syncV(); if (ROUTE && !ROUTE.fail) showRoute(route(ROUTE.dest), routeCard); say(prof().label + ' 프로필로 바꿨어요. 경로는 ' + MODE_LABEL[prof().mode] + ' 기준이에요.') };
 const syncVoice = () => { $('voiceBtn').setAttribute('aria-pressed', voice.on); $('voiceBtn').textContent = voice.on ? '켜짐' : '꺼짐' };
 $('voiceBtn').onclick = () => { voice.set(!voice.on); syncVoice() };
 syncVoice();
@@ -107,7 +107,7 @@ $('loginForm').onsubmit = async e => {
   if (role === 'helper') { const h = { id: uid('h'), name: user.name, dept: '동국대학교', skills: picks, manner: 5, hours: 0, done: 0, rate: 1, verified: true, near: 'newEng' }; helpers.push(h); DB.save('helpers', helpers); user.hid = h.id }
   finishLogin();
 };
-function finishLogin() { setUser(user); voice.set(user.type !== 'deaf'); syncVoice(); $('login').close(); syncHeader(); renderAll(); say(`${user.name}님, 베프캠퍼스에 오신 걸 환영해요.`) }
+function finishLogin() { setUser(user); voice.set(user.type !== 'deaf'); syncVoice(); $('login').close(); syncHeader(); renderAll(); syncV(); say(`${user.name}님, 베프캠퍼스에 오신 걸 환영해요.` + (user.type === 'blind' ? ' 화면 어디든 누르고 말하세요. 뭐 할 수 있어, 라고 물으면 할 수 있는 일을 알려 드려요.' : '')) }
 
 /* ================= 홈 ================= */
 const ICON = {
@@ -437,7 +437,7 @@ $('chat').addEventListener('click', e => {
   if (b.hasAttribute('data-where-cam')) openWhere();
 });
 ['명진관 가는 길', '여기 어디야', '신공학관 5층 엘리베이터', '시험시간 연장 신청'].forEach(c => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = c; b.onclick = () => ask(c); $('chips').append(b) });
-const ask = (q, box) => followUp(q) ? (addMsg(box || ($('v-support').classList.contains('on') ? 'supChat' : 'chat'), 'u', esc(q)), afterReply(Promise.resolve())) : assist(q, box);
+const ask = (q, box) => vAct(q) ? null : followUp(q) ? (addMsg(box || ($('v-support').classList.contains('on') ? 'supChat' : 'chat'), 'u', esc(q)), afterReply(Promise.resolve())) : assist(q, box);
 $('askForm').onsubmit = e => { e.preventDefault(); ask($('askIn').value, 'chat'); $('askIn').value = '' };
 
 /* 음성 입력: 어느 화면에서나 스페이스 바 또는 마이크 버튼. 연속 대화를 켜면 답을 다 읽은 뒤 다시 듣는다 */
@@ -460,6 +460,181 @@ function afterReply(done) { if (convo) done.then(() => { if (convo && !listening
 $('micBtn').onclick = micToggle; $('asstFab').onclick = micToggle;
 $('convoBtn').onclick = () => { setConvo(!convo); say(convo ? '연속 대화를 켰어요. 제 말이 끝나면 바로 다시 들어요. 끝내려면 그만이라고 말하세요.' : '연속 대화를 껐어요.').then(() => convo && micStart()) };
 setConvo(convo);
+
+/* ================= 음성만으로 쓰기 (시각장애 프로필) =================
+   시각장애로 가입한 학생에게는 화면 전체가 말하기 버튼이 된다. 한 번 누르면 듣고, 답을 읽은 뒤 다시 듣는다.
+   도움 요청, 행사 듣고 신청, 내 요청 확인, 완료 확인, 취소, 제보, 편의지원 신청을 말로 하고, 바꾸는 일은 "네"라고 답해야 실행한다. */
+const vOn = () => user?.type === 'blind';
+let VP = null;               // 말로 기다리는 것: confirm(실행 확인) | slot(빠진 내용 묻기) | events(행사 번호 고르기)
+const V_YES = /^(네|예|응|어$|그래|맞아|좋아|올려|해줘|보내|제출|확인)/, V_NO = /^(아니|아뇨|취소|안해|하지마|됐어|말고)/;
+const KNUM = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 열한: 11, 열두: 12 };
+const SUP_KEYS = [[/시험/, '시험시간 연장'], [/강의\s*자료|자료.*(미리|사전)/, '강의자료 사전 제공'], [/기기|대여|확대기/, '학습보조기기 대여'], [/속기|수어|통역/, '속기·수어통역 지원'], [/이동\s*지원|강의실\s*(변경|바꿔)/, '이동 지원']];
+function placeIn(q) {
+  const al = Object.keys(ALIAS).sort((a, b) => b.length - a.length).find(k => q.includes(k));
+  const p = PLACES.slice().sort((a, b) => b.name.length - a.name.length).find(p => q.includes(p.name) || (p.name.length > 2 && q.includes(p.name.replace(/관$/, ''))));
+  return p?.id || (al && ALIAS[al]) || null;
+}
+function parseWhen(q, base = new Date()) {
+  const tm = q.match(/(오전|오후|아침|저녁|밤|낮)?\s*(\d{1,2}|열한|열두|다섯|여섯|일곱|여덟|아홉|한|두|세|네|열)\s*시\s*(반|(\d{1,2})\s*분)?/); if (!tm) return null;
+  const d = new Date(base); let h = isNaN(+tm[2]) ? KNUM[tm[2]] : +tm[2]; if (!(h >= 0 && h <= 24)) return null;
+  if (tm[1] && /오후|저녁|밤|낮/.test(tm[1]) && h < 12) h += 12; else if (!tm[1] && h >= 1 && h <= 7) h += 12;   // 말로 "두 시"라고 하면 보통 낮이다
+  const md = q.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/), wd = q.match(/(다음\s*주\s*)?([일월화수목금토])요일/);
+  let day = /모레/.test(q) ? 2 : /내일/.test(q) ? 1 : /오늘|이따|지금/.test(q) ? 0 : null;
+  if (wd) day = ('일월화수목금토'.indexOf(wd[2]) - d.getDay() + 7) % 7 + (wd[1] ? 7 : 0);
+  if (md) d.setMonth(+md[1] - 1, +md[2]); else d.setDate(d.getDate() + (day || 0));
+  d.setHours(h, tm[3] === '반' ? 30 : +tm[4] || 0, 0, 0);
+  if (day == null && !md && d < base) d.setDate(d.getDate() + 1);
+  if (md && d < base) d.setFullYear(d.getFullYear() + 1);
+  return d.getTime();
+}
+const spokenWhen = t => { const d = new Date(t), h = d.getHours(), m = d.getMinutes(); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${DAYS[d.getDay()]}요일 ${h < 12 ? '오전' : '오후'} ${h % 12 || 12}시${m ? ` ${m}분` : ''}` };
+const vSay = text => { addMsg('chat', 'a', esc(text)); return say(text) };
+/* 읽기와 제보 분류가 끝날 때까지 기다린다(그 뒤에 다시 듣기 시작) */
+const quiet = () => new Promise(res => { let n = 0; const t = setInterval(() => { if (++n > 90 || (n > 2 && !speechSynthesis.speaking && !$('repGo').disabled)) { clearInterval(t); res() } }, 300) });
+const vConfirm = (text, run) => { VP = { kind: 'confirm', run }; return vSay(text + ' 네 또는 아니오로 답해 주세요.') };
+const vAsk = (slot, d, text) => { VP = { kind: 'slot', slot, d, tries: (VP?.slot === slot ? VP.tries : 0) + 1 }; return vSay(text) };
+
+/* 도움 요청: 말에서 언제·어디·무엇을 뽑고, 빠진 것은 되묻는다 */
+const V_CAT = q => /축제|공연|행사|특강|전시/.test(q) ? '행사 동행' : /읽어|낭독/.test(q) ? '자료 읽기' : /필기|대필|받아\s*적/.test(q) ? '대필·필기' : /시험/.test(q) ? '시험 응시 동행' : /도서관|책/.test(q) ? '도서관 이용' : /식당|밥|점심|저녁\s*먹|학식/.test(q) ? '식당 이용' : /수업|강의|이동/.test(q) ? '수업 이동' : '기타';
+async function vHelp(q) {
+  const rule = { cat: V_CAT(q), place: placeIn(q), when: parseWhen(q), title: q.replace(/(해\s*줘|구해\s*줘|찾아\s*줘|올려\s*줘|요청해\s*줘)[.!?\s]*$/, '').trim().slice(0, 40) };
+  const now = new Date();
+  const { out } = await run({
+    input: q, context: [{ t: '말에서 요청 내용 뽑기', d: '언제, 어디서, 어떤 도움인지 뽑아 요청서를 채워요' }],
+    system: `너는 시각장애 학생이 말로 한 도움 요청을 요청서로 바꾼다. 말하지 않은 것은 지어내지 않고 null로 둔다. 반드시 JSON 하나만 출력한다. {"title":"요청 제목(20자 이내, 명사형)","cat":"${CATS_M.join('|')}","place":"건물 id 또는 null","when":"YYYY-MM-DDTHH:mm 또는 null","dur":분(숫자)}`,
+    user: `지금: ${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${DAYS[now.getDay()]}요일 ${now.toTimeString().slice(0, 5)}\n건물 id: ${PLACES.map(p => `${p.id}=${p.name}`).join(', ')}\n말: ${q}`,
+    demo: () => ({ title: rule.title, cat: rule.cat, place: rule.place, when: null, dur: 60 })
+  });
+  const aiWhen = out.when ? new Date(out.when).getTime() : NaN;
+  const d = { cat: CATS_M.includes(out.cat) ? out.cat : rule.cat, title: String(out.title || rule.title).slice(0, 40), place: PL[out.place] ? out.place : rule.place, when: rule.when || (aiWhen > Date.now() ? aiWhen : null), dur: Math.min(240, Math.max(30, +out.dur || 60)) };
+  return vHelpNext(d);
+}
+function vHelpNext(d) {
+  if (!d.when) return vAsk('when', d, '언제 도움이 필요한가요? 예를 들어 내일 오후 두 시라고 말해 주세요.');
+  if (!d.place) return vAsk('place', d, '어느 건물에서 만날까요?');
+  return vConfirm(`${spokenWhen(d.when)}, ${PLACE_NAME[d.place]}, ${d.title}. 이 내용으로 도움 요청을 올릴까요?`, () => {
+    matches.unshift({ id: uid('m'), by: user.name, byType: user.type, cat: d.cat, title: d.title, place: d.place, when: d.when, dur: d.dur, needs: user.needs?.length ? user.needs : ['시각 안내'], note: '음성으로 올린 요청', status: 'open', created: Date.now(), log: [] });
+    DB.save('matches', matches, 'new'); renderMatch(); renderHome();
+    return '도움 요청을 올렸어요. 도와줄 학생이 수락하면 알려 드릴게요.';
+  });
+}
+/* 행사 듣고 번호로 고르기 */
+function vEvents() {
+  const list = meetups.filter(e => e.when > Date.now()).sort((a, b) => a.when - b.when).slice(0, 3);
+  if (!list.length) return vSay('지금 등록된 행사가 없어요.');
+  VP = { kind: 'events', list };
+  return vSay(`다가오는 행사 ${list.length}개를 알려 드릴게요. ` + list.map((e, i) => `${i + 1}번. ${e.title}. ${spokenWhen(e.when)}, ${PLACE_NAME[e.place]} ${e.floor || ''}. ${accOfPlace(e.place) === 'none' && upperFloor(e.floor) ? '엘리베이터가 없는 건물의 위층이라 이동에 도움이 필요해요.' : isBF(e) ? '배리어프리 행사예요.' : ''}${(e.prep || []).length ? ` 준비된 지원은 ${e.prep.join(', ')}.` : ''}`).join(' ') + ' 같이 갈 사람이 필요하면 번호를 말해 주세요.');
+}
+function vEventPick(e) {
+  if (matches.some(m => m.eventId === e.id && m.by === user.name)) return vSay(`${e.title}은 이미 동행을 요청했어요.`);
+  return vConfirm(`${e.title}, ${spokenWhen(e.when)}. 같이 갈 학생을 요청할까요?`, () => {
+    matches.unshift({ id: uid('m'), by: user.name, byType: user.type, cat: '행사 동행', eventId: e.id, title: `${e.title} 같이 가기`, place: e.place, when: e.when, dur: 120, needs: user.needs?.length ? user.needs : ['시각 안내'], note: '음성으로 올린 요청', status: 'open', created: Date.now(), log: [] });
+    const ev = meetups.find(x => x.id === e.id); if (ev && !ev.members.includes(user.name)) ev.members.push(user.name);
+    DB.save('matches', matches, 'new'); DB.save('meetups', meetups); renderTogether(); renderMatch(); renderHome();
+    return '동행 요청을 보냈어요. 수락하면 알려 드릴게요.';
+  });
+}
+/* 내 요청 상태 읽기, 완료 확인, 취소 */
+const vHelperName = m => helpers.find(h => h.id === m.helper)?.name || '도와주는 학생';
+const vStatus = m => ({ open: '도와줄 학생을 기다리고 있어요', matched: `${vHelperName(m)}님이 수락했어요`, schedule: `${vHelperName(m)}님과 일정이 확정됐어요`, progress: `${vHelperName(m)}님과 활동 중이에요`, ended: '활동이 끝났어요. 완료 확인이라고 말하면 확인해 드려요', done: m.approved ? '센터 승인까지 끝났어요' : '확인을 마쳤고 센터 승인을 기다려요' }[m.status] || '');
+const vMine = () => matches.filter(m => m.by === user.name).sort((a, b) => b.created - a.created);
+function vMyStatus() {
+  const mine = vMine().filter(m => !m.approved).slice(0, 3), sup = supports.filter(s => s.student === user.name).slice(0, 2);
+  if (!mine.length && !sup.length) return vSay('올린 요청이 없어요. 도움이 필요하면, 내일 두 시에 도서관 같이 갈 사람 구해 줘, 처럼 말해 주세요.');
+  return vSay([...mine.map(m => `${m.title}, ${spokenWhen(m.when)}. ${vStatus(m)}.`), ...sup.map(s => `편의지원 ${s.type} 신청은 ${s.status} 상태예요.`)].join(' '));
+}
+function vDone() {
+  const m = vMine().find(m => m.status === 'ended'); if (!m) return vSay('확인할 활동이 없어요.');
+  return vConfirm(`${m.title}, ${vHelperName(m)}님과 한 활동을 완료로 확인할까요?`, () => { const x = matches.find(x => x.id === m.id); if (!x || x.status !== 'ended') return '확인할 수 없는 상태예요.'; advance(x, 'done'); renderMatch(); renderHome(); return '확인했어요. 센터에 승인을 요청했어요.' });
+}
+function vCancel() {
+  const m = vMine().find(m => m.status === 'open'); if (!m) return vSay('취소할 수 있는 요청이 없어요.');
+  return vConfirm(`${m.title}, ${spokenWhen(m.when)} 요청을 취소할까요?`, () => { matches = matches.filter(x => x.id !== m.id); DB.save('matches', matches); renderMatch(); renderHome(); return '요청을 취소했어요.' });
+}
+/* 배리어 제보: 말한 내용 그대로 제보 화면에 넣고 AI 분류에 넘긴다 */
+function vReport(d) {
+  if (!d.place) { const b = GPS && buildingAt(GPS, 15); d.place = b?.id && PL[b.id] ? b.id : null }
+  if (!d.place) return vAsk('rplace', d, '어느 건물인가요?');
+  return vConfirm(`${PLACE_NAME[d.place]}. ${d.text}. 이 내용으로 제보할까요?`, () => { $('repPlace').value = d.place; $('repText').value = d.text; $('repForm').requestSubmit(); return '' });
+}
+/* 편의지원 신청: 종류, 과목, 필요한 내용을 차례로 묻고 초안을 만들어 센터에 낸다 */
+function vSupNext(d) {
+  if (!d.type) return vAsk('stype', d, `어떤 지원이 필요한가요? ${SUP_KEYS.map(k => k[1]).join(', ')} 가운데 말해 주세요.`);
+  if (!d.course) return vAsk('course', d, '어느 과목인가요?');
+  if (!d.detail) return vAsk('detail', d, '필요한 내용을 한 문장으로 말해 주세요.');
+  return vConfirm(`${d.course} 과목, ${d.type}. ${d.detail}. 이 내용으로 센터에 신청할까요?`, async () => {
+    const docs = retrieve(d.type, 2);
+    const { out } = await run({
+      input: `${d.type} 신청 · ${d.course}`, context: [{ t: '절차 문서 검색', d: docs.map(x => x.title).join(' / ') }, { t: '학생 맥락', d: stu() }], system: SYS_DRAFT,
+      user: `${stu()}\n신청 종류: ${d.type}\n과목: ${d.course}\n담당 교수: (미입력)\n학생이 쓴 내용: ${d.detail}\n\n[검색된 문서]\n${docsCtx(docs)}`,
+      demo: () => ({ form: `[편의지원 신청서]\n신청인: ${user.name}\n과목: ${d.course}\n신청 편의: ${d.type}\n필요 사유: ${d.detail}\n요청 기간: 이번 학기`, email_subject: `[장애학생 편의지원 협조 요청] ${d.course} · ${d.type}`, email_body: `교수님께,\n\n${d.course} 수업을 듣는 ${user.name}입니다. 장애학생지원센터를 통해 ${d.type}을(를) 요청드립니다.\n${d.detail}\n이 요청은 센터 담당자의 확인을 거쳐 발송됩니다. 감사합니다.\n\n${user.name} 드림` })
+    });
+    supports.unshift({ id: uid('s'), student: user.name, email: user.email, type: d.type, course: d.course, prof: '', detail: d.detail, status: '접수', t: Date.now(), draft: { form: String(out.form || ''), subject: String(out.email_subject || ''), body: String(out.email_body || '') } });
+    DB.save('supports', supports, 'new'); renderSup();
+    return '신청서와 교수님께 보낼 메일 초안을 만들어 센터에 냈어요. 센터가 확인하면 진행 상황을 알려 드릴게요.';
+  });
+}
+const V_HELP = '말로 할 수 있는 일이에요. 하나, 길 안내. 명진관 가는 길 알려 줘. 둘, 도움 요청. 내일 두 시에 도서관 같이 갈 사람 구해 줘. 셋, 행사. 이번 주 행사 뭐 있어. 넷, 내 요청 어떻게 됐어. 다섯, 완료 확인. 여섯, 제보. 신공학관 엘리베이터 고장 났어 제보해 줘. 일곱, 편의지원. 시험시간 연장 신청해 줘. 여기가 어디야, 다시 말해 줘, 그만, 도 돼요. 위급하면 살려 줘 라고 말하세요.';
+
+/* 말 한마디를 받아 위 기능 가운데 하나로 보낸다. 해당하는 게 없으면 false(기존 비서가 길 안내·질문을 맡는다) */
+function vAct(q) {
+  q = (q || '').trim(); if (!vOn() || !q) return false;
+  const s = q.replace(/[\s.!?,]/g, ''), go = p => { hush(); addMsg('chat', 'u', esc(q)); afterReply(Promise.resolve(typeof p === 'function' ? p() : p).then(quiet)); return true };
+  if (VP) {
+    const p = VP;
+    if (V_NO.test(s)) { VP = null; return go(() => vSay('취소했어요.')) }
+    if (p.kind === 'confirm' && V_YES.test(s)) { VP = null; return go(async () => { const t = await p.run(); if (t) await vSay(t) }) }
+    if (p.kind === 'events') { const n = s.match(/([123])번?|(첫|두|세)번/), i = n ? (n[1] ? +n[1] - 1 : '첫두세'.indexOf(n[2])) : p.list.findIndex(e => s.includes(e.title.replace(/\s/g, ''))); if (p.list[i]) { VP = null; return go(() => vEventPick(p.list[i])) } }
+    if (p.kind === 'slot') {
+      const d = p.d, v = { when: () => parseWhen(q), place: () => placeIn(q), rplace: () => placeIn(q), stype: () => SUP_KEYS.find(k => k[0].test(q))?.[1], course: () => q.replace(/(이야|이에요|예요|입니다|요)$/, '').slice(0, 30), detail: () => q.slice(0, 200) }[p.slot]();
+      if (!v && p.tries >= 2) { VP = null; return go(() => vSay('알아듣지 못해서 멈췄어요. 처음부터 다시 말해 주세요.')) }
+      if (!v) return go(() => vAsk(p.slot, d, '알아듣지 못했어요. 다시 말해 주세요.'));
+      VP = null; d[{ rplace: 'place', stype: 'type' }[p.slot] || p.slot] = v;
+      return go(() => p.slot === 'rplace' ? vReport(d) : ['stype', 'course', 'detail'].includes(p.slot) ? vSupNext(d) : vHelpNext(d));
+    }
+    VP = null;
+  }
+  if (/화면(모드|으로|보기)/.test(s)) { vScreen(true); return go(() => vSay('화면 모드로 바꿨어요.')) }
+  if (/음성모드/.test(s)) { vScreen(false); return go(() => vSay('음성 모드로 바꿨어요. 화면 어디든 누르고 말하세요.')) }
+  if (/뭐(를)?할수있|무엇을할수|도움말|사용법|어떻게(써|사용)/.test(s)) return go(() => vSay(V_HELP));
+  if (/(완료|끝났|마쳤).*확인|확인.*완료|도움(잘)?받았어/.test(s)) return go(vDone);
+  if (/(요청|신청|동행).*(취소|지워|삭제)/.test(s)) return go(vCancel);
+  if (/(내|제|나의)?(요청|신청|매칭).*(어떻게|어찌|상태|됐|진행|수락)|누가(도와|수락)/.test(s)) return go(vMyStatus);
+  if (/(사람|도우미|학생|친구).*(구해|찾아|필요|불러)|(도움|동행).*(요청|올려|구해|필요)|(같이|함께).*(갈|가줄|가 줄).*(구해|찾아|필요|사람)/.test(s) || /(같이|함께)(가|갈)(줄|사람)/.test(s)) return go(() => vHelp(q));
+  if (/제보|신고/.test(s) || /(고장났|고장이났|막혀있|막혔어|공사중이|부서졌|파손됐)/.test(s) && !/(어디|있어\??$|알려)/.test(s)) return go(() => vReport({ place: placeIn(q), text: q.replace(/\s*(제보|신고)(해|좀)?\s*(줘|주세요)?[.!?\s]*$/, '').trim() || q }));
+  const st = SUP_KEYS.find(k => k[0].test(q))?.[1];
+  if (/편의지원.*(신청|받고|필요)/.test(s) || st && /신청|요청|받고싶|해줘/.test(s)) return go(() => vSupNext({ type: st || null }));
+  if (/(행사|축제|공연|특강|전시|체육대회).*(뭐|무슨|어떤|있어|있나|알려|읽어|들려)/.test(s)) return go(vEvents);
+  return false;
+}
+
+/* 화면 전체가 말하기 버튼. 누르면 듣고, 말하는 중에 누르면 멈추고 듣는다 */
+function beep(f = 880, ms = 110) { try { const c = beep.c ||= new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.value = .12; o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + ms / 1000) } catch (e) { } }
+function vScreen(on) { store.set('vscreen', on); syncV() }
+function syncV() {
+  const blind = user?.type === 'blind', on = blind && !store.get('vscreen', false);
+  $('vmode').hidden = !on; $('vToggle').hidden = !blind; $('vToggle').textContent = on ? '화면으로 보기' : '음성 모드'; document.body.classList.toggle('vmode-on', on);
+  clearInterval(syncV.t); if (!blind) return;
+  let was = false, seen = null;
+  syncV.t = setInterval(() => {
+    if (!user) return;
+    if (!$('vmode').hidden) {
+      if (was !== listening) { beep(listening ? 880 : 520); was = listening }
+      const sp = speechSynthesis.speaking;
+      $('vState').textContent = listening ? '듣고 있어요' : sp ? '말하는 중이에요' : '화면을 누르고 말하세요';
+      $('vText').textContent = listening ? heardTxt : (voice.last || '');
+      $('vmode').classList.toggle('live', listening); $('vmode').classList.toggle('talk', sp && !listening);
+    }
+    /* 내 요청의 단계가 바뀌면 말로 알린다 */
+    const now = Object.fromEntries(matches.filter(m => m.by === user.name).map(m => [m.id, m.status]));
+    if (seen && !listening && !speechSynthesis.speaking) for (const m of matches) if (m.by === user.name && seen[m.id] && seen[m.id] !== m.status && ['matched', 'schedule', 'progress', 'ended'].includes(m.status)) { vSay(`알림이에요. ${m.title}. ${vStatus(m)}.`); break }
+    if (!listening && !speechSynthesis.speaking || !seen) seen = now;
+  }, 400);
+}
+$('vmode').onclick = () => { if (!convo) setConvo(true); micToggle() };
+$('vToggle').onclick = () => { const toScreen = !$('vmode').hidden; vScreen(toScreen); say(toScreen ? '화면 모드예요.' : '음성 모드예요. 화면 어디든 누르고 말하세요.') };
+syncV();
+
 
 /* 카메라 눈 */
 const MODES = [
@@ -801,7 +976,7 @@ function renderProfile() {
   <div class="grid3"><label>과목<input type="text" name="c" required></label><label>건물<select name="p">${placeOptions('newEng')}</select></label><label>호실<input type="text" name="room" placeholder="예: 3173호"></label></div><button class="btn sm">수업 추가</button></form></div>
   <div class="row" style="margin-top:16px"><button class="btn alt" id="pfSet">개발자 설정</button><button class="btn alt" id="pfOut">로그아웃</button></div>`;
   $('pfSave').onclick = () => { const v = [...$('pfNeeds').querySelectorAll('input:checked')].map(i => i.value); if (isHelper(user)) { user.skills = v; if (h) { h.skills = v; DB.save('helpers', helpers) } } else { user.needs = v; user.guardian = $('pfGuard').value } setUser(user); toast('저장했어요') };
-  $('pfOut').onclick = () => { localStorage.removeItem('bef.user'); localStorage.removeItem('bef.timetable'); TT = []; user = null; syncHeader(); renderAll(); tab('home'); toast('로그아웃했어요') };
+  $('pfOut').onclick = () => { localStorage.removeItem('bef.user'); localStorage.removeItem('bef.timetable'); TT = []; user = null; syncHeader(); syncV(); renderAll(); tab('home'); toast('로그아웃했어요') };
   $('pfSet').onclick = openSettings;
   $('ttForm').onsubmit = e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); TT.push({ d: f.d, t: f.t.padStart(5, '0'), e: f.e.padStart(5, '0'), c: f.c.trim(), p: f.p, room: `${PLACE_NAME[f.p]} ${f.room.trim()}`.trim() }); store.set('timetable', TT); renderProfile(); toast('수업을 추가했어요') };
   $('ttList').onclick = e => { const b = e.target.closest('[data-tt-del]'); if (!b) return; TT.splice(+b.dataset.ttDel, 1); store.set('timetable', TT); renderProfile() };

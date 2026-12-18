@@ -440,3 +440,15 @@ body.has-sub .pagehead:not(:has(.btn)){display:none}
 /* 둘러보기(로그인 전): 회원가입 버튼을 눈에 띄게 */
 body.guest #meBtn{background:var(--brand);color:var(--brand-ink);font-weight:700;padding:8px 18px;justify-content:center}
 body.guest #meName{display:inline}
+
+/* 음성 모드(시각장애 프로필): 화면 전체가 말하기 버튼 */
+.vmode{position:fixed;inset:0;z-index:90;border:0;background:#17120d;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:32px;font:inherit;text-align:center;cursor:pointer}
+.vmode[hidden],.vtoggle[hidden]{display:none}
+.vmode .vring{width:148px;height:148px;border-radius:50%;display:grid;place-items:center;background:var(--brand);color:#17120d;transition:transform .2s,box-shadow .2s}
+.vmode.live .vring{transform:scale(1.08);box-shadow:0 0 0 18px rgb(255 122 26/.28),0 0 0 40px rgb(255 122 26/.12)}
+.vmode.talk .vring{background:#fff}
+.vmode b{font-size:28px;font-weight:800;letter-spacing:-.02em}
+.vmode #vText{font-size:19px;line-height:1.55;color:#e9dfd3;max-width:640px;max-height:38vh;overflow:hidden}
+.vtoggle{position:fixed;top:14px;right:14px;z-index:91;border:1px solid rgb(255 255 255/.35);background:rgb(0 0 0/.35);color:#fff;border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+body:not(.vmode-on) .vtoggle{top:auto;right:auto;left:16px;bottom:88px;background:var(--brand-ink);border-color:transparent}
+@media(min-width:900px){body:not(.vmode-on) .vtoggle{bottom:24px;left:264px}}
