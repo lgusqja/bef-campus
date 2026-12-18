@@ -42,7 +42,7 @@ $('voiceBtn').setAttribute('aria-pressed', voice.on);
 $('meBtn').onclick = () => user ? tab('profile') : openLogin();
 function syncHeader() {
   $('meAv').textContent = user?.name?.[0] || '?'; $('meName').textContent = user ? user.name : '로그인';
-  $('prof').value = user?.type || 'wheel'; $('aiStat').textContent = AI.label(); $('pModel').textContent = AI.label();
+  $('prof').value = user?.type || 'wheel'; $('aiStat').textContent = AI.mode() === 'demo' ? '데모 응답' : 'AI 연결됨'; $('aiStat').classList.toggle('demo', AI.mode() === 'demo'); $('aiStat').title = AI.label(); $('pModel').textContent = AI.label();
   $('sRep').textContent = openReps().length; $('sAi').textContent = AI.stats.calls; $('sMs').textContent = AI.stats.ms ? (AI.stats.ms / 1000).toFixed(1) + '초' : '-';
 }
 const srcs = ['동국대학교 공식 캠퍼스맵 건물 목록']; const showSrcs = () => $('srcs').textContent = srcs.join(', ');
@@ -109,7 +109,7 @@ $('startSel').onchange = () => { navStop(); const v = $('startSel').value; store
 function startGPS() { if (!navigator.geolocation) return say('이 기기에서는 위치를 쓸 수 없어요.'); if (gpsOn) return; gpsOn = true; navigator.geolocation.watchPosition(p => { const ll = [p.coords.latitude, p.coords.longitude]; if (dist(ll, [37.558, 126.999]) < 1500) { GPS = ll; if (!NAV.sim) onPos(ll) } else if (!GPS) say('지금 위치가 캠퍼스 밖이라 신공학관을 출발점으로 쓸게요.') }, () => say('위치 권한이 없어 신공학관을 출발점으로 쓸게요.'), { enableHighAccuracy: true }) }
 async function initMap() {
   const ok = await loadCampus();
-  $('mapSrc').textContent = ok ? `${source} · 건물 ${OSM.buildings.length} · 길 ${OSM.ways.length} · 공식 건물 ${PLACES.filter(p => p.ll).length}/${PLACES.length} 연결` : '지도 데이터를 불러오지 못했어요';
+  $('mapSrc').textContent = ok ? source : '지도 데이터를 불러오지 못했어요'; $('mapSrc').title = ok ? `건물 ${OSM.buildings.length} · 길 ${OSM.ways.length} · 공식 건물 ${PLACES.filter(p => p.ll).length}/${PLACES.length} 연결` : '';
   if (ok) { srcs.push(source.includes('추출본') ? '팀 디오라마 OSM 추출본' : '오픈스트리트맵 건물·보행로·계단·출입구'); showSrcs() }
   refreshSelects(); map.reports = reports; map.sos = sos; map.blocks = blocks(); map.fit();
 }
@@ -634,6 +634,7 @@ function renderAll() { syncHeader(); renderHome(); renderReps(); fillForm(); ren
 
 renderAll();
 const h0 = location.hash.slice(1); tab(VIEWS.includes(h0) ? h0 : 'assist');
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if (VIEWS.includes(h) && !$('v-' + h).classList.contains('on')) tab(h) });
 if (!user) openLogin();
 addMsg('chat', 'a', `<div>베프예요. 가고 싶은 곳, 지원 제도, 제보를 말로 물어보세요. 고장 난 엘리베이터와 공사 구간은 피해서 경로를 계산하고, 걸어가는 동안 위치를 따라가며 안내해요.</div><div class="meta">스페이스 바: 마이크 · N: 다음 안내 · R: 다시 듣기 · "여기 어디야", "다음", "그만"</div>`);
 AI.init().then(syncHeader);

@@ -6,19 +6,20 @@
 <title>베프캠퍼스 · 장애학생지원센터 관리자</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
 <link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/theme.css">
 <style>
 .shell{grid-template-columns:220px minmax(0,1fr)}
 @media(max-width:760px){.shell{grid-template-columns:minmax(0,1fr)}}
 .kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:16px}
 @media(max-width:980px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.kpis div{border:2px solid var(--ink);border-radius:18px;padding:14px 16px}
+.kpis div{border:1px solid var(--line);border-radius:18px;padding:14px 16px}
 .kpis b{display:block;font-size:34px;line-height:1.05;letter-spacing:-.02em}
 .kpis span{font-size:14px;color:var(--mute);font-weight:600}
 .kpis small{display:block;font-size:12px;color:var(--mute)}
 table.t{width:100%;border-collapse:collapse;font-size:15px}
-table.t th{text-align:left;font-size:13px;color:var(--mute);border-bottom:2px solid var(--ink);padding:8px 10px;white-space:nowrap}
+table.t th{text-align:left;font-size:13px;color:var(--mute);border-bottom:1px solid var(--line);padding:8px 10px;white-space:nowrap}
 table.t td{border-bottom:1px solid var(--line);padding:10px;vertical-align:top}
-.wrapt{overflow:auto;border:2px solid var(--ink);border-radius:18px}
+.wrapt{overflow:auto;border:1px solid var(--line);border-radius:18px}
 .sosbar{background:var(--red);color:#fff;border-radius:18px;padding:14px 18px;margin-bottom:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-weight:700;animation:blink 1.2s infinite}
 @keyframes blink{50%{box-shadow:0 0 0 8px #c4161c44}}
 .bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--red)}
@@ -29,11 +30,11 @@ nav.side{grid-template-columns:none}
 </style>
 </head>
 <body>
-<header class="top" style="background:#111;color:#fff"><div class="hin">
-  <a class="logo" href="/admin.html" style="color:#fff"><span class="mk" style="background:var(--y);color:#111" aria-hidden="true">BF</span><span>베프캠퍼스 관리자<small>동국대학교 장애학생지원센터 (시연)</small></span></a>
+<header class="top"><div class="hin">
+  <a class="logo" href="/admin.html"><span class="mk" aria-hidden="true">BF</span><span>베프캠퍼스 관리자<small>동국대학교 장애학생지원센터 (시연)</small></span></a>
   <div class="sp"></div>
-  <span class="st" id="aiStat" style="background:var(--y);color:#111">AI 확인 중</span>
-  <a class="pill" href="/" style="text-decoration:none;display:inline-flex;align-items:center;border-color:#fff;color:#fff">학생 앱 열기</a>
+  <span class="st" id="aiStat">AI 확인 중</span>
+  <a class="pill" href="/" style="text-decoration:none;display:inline-flex;align-items:center">학생 앱 열기</a>
 </div></header>
 <div class="shell">
 <nav class="side" role="tablist" aria-label="관리 메뉴">

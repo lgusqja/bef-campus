@@ -7,6 +7,7 @@
 <meta name="description" content="장애학생의 대학생활 참여 확대를 위한 AI 기반 배리어프리 캠퍼스: 무장애 지도, 동행 매칭, RAG 행정지원 챗봇, SOS">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
 <link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/theme.css">
 </head>
 <body>
 <a class="sr" href="#main">본문으로 건너뛰기</a>
@@ -15,7 +16,7 @@
   <div class="sp"></div>
   <label class="sr" for="prof">이동 프로필</label>
   <select class="pill" id="prof" title="이동 프로필: 경로와 안내 방식이 바뀌어요"></select>
-  <span class="st hide-m" id="aiStat">AI 확인 중</span>
+  <button class="st hide-m" id="aiStat" style="cursor:pointer;min-height:40px">AI 확인 중</button>
   <button class="pill" id="bigBtn" aria-pressed="false">큰 글씨</button>
   <button class="pill hide-m" id="voiceBtn" aria-pressed="true">음성</button>
   <a class="pill hide-m" href="/admin.html" style="text-decoration:none;display:inline-flex;align-items:center">센터 관리자</a>
@@ -23,11 +24,11 @@
 </div></header>
 
 <nav class="tabs"><div class="hin" role="tablist" aria-label="메뉴">
-  <button role="tab" data-v="assist" aria-selected="true">음성 비서<kbd>1</kbd></button>
-  <button role="tab" data-v="eye" aria-selected="false">카메라 눈<kbd>2</kbd></button>
-  <button role="tab" data-v="report" aria-selected="false">배리어 제보<kbd>3</kbd></button>
-  <button role="tab" data-v="match" aria-selected="false">동행<kbd>4</kbd></button>
-  <button role="tab" data-v="support" aria-selected="false">지원 신청<kbd>5</kbd></button>
+  <button role="tab" data-v="assist" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>음성 비서<kbd>1</kbd></button>
+  <button role="tab" data-v="eye" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>카메라 눈<kbd>2</kbd></button>
+  <button role="tab" data-v="report" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/></svg>배리어 제보<kbd>3</kbd></button>
+  <button role="tab" data-v="match" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3 3-5 6-5s6 2 6 5M12 20c0-3 3-5 6-5 1.5 0 3 .5 4 1.5"/></svg>동행<kbd>4</kbd></button>
+  <button role="tab" data-v="support" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M14 3v5h5"/></svg>지원 신청<kbd>5</kbd></button>
 </div></nav>
 
 <div class="shell2">
@@ -117,26 +118,25 @@
     <h2>동국대 서울캠퍼스 <span id="mapSrc">지도 불러오는 중</span></h2>
     <div class="mapbox"><svg id="map" role="img" aria-label="캠퍼스 건물, 길, 경로 지도. 건물 이름을 누르면 길 안내가 시작돼요"></svg>
       <div class="zm"><button id="zIn" aria-label="확대">+</button><button id="zOut" aria-label="축소">−</button><button id="zFit" aria-label="전체 보기" style="font-size:13px">전체</button></div></div>
-    <div class="legend"><span><i style="background:#8fd19e"></i>보행로</span><span><i style="background:#c4161c"></i>계단</span><span><i style="background:#2f6b45"></i>차도</span><span><i style="background:#ffd400;outline:1px solid #111"></i>경로</span><span><b style="color:#0047c8">■</b> 엘리베이터</span><span><b style="color:#c4161c">◌</b> 통제</span></div>
+    <div class="legend"><span><i style="background:#8fd19e"></i>보행로</span><span><i style="background:#c4161c"></i>계단</span><span><i style="background:#b9c2cf"></i>차도</span><span><i style="background:#2563eb"></i>경로</span><span><b style="color:#0047c8">■</b> 엘리베이터</span><span><b style="color:#c4161c">◌</b> 통제</span></div>
     <div class="mbar">
       <label for="startSel">출발</label><select id="startSel"></select>
-      <span class="sp"></span>
       <button class="btn alt sm" id="dioBtn">3D로 보기</button>
     </div>
     <div class="layers" id="layers" hidden></div>
-    <div class="stats"><div><b id="sRep">0</b><span>열린 제보</span></div><div><b id="sAi">0</b><span>AI 호출</span></div><div><b id="sMs">-</b><span>최근 응답</span></div></div>
   </div>
   <div class="panel" id="facPanel" hidden><h2>건물 편의시설 <span>공공데이터포털</span></h2><div class="pipe" id="facList" style="max-height:300px;overflow:auto"></div></div>
-  <div class="panel">
-    <h2>AI가 지금 하는 일 <span id="pModel"></span></h2>
+  <details class="panel" id="aiPanel">
+    <summary>AI 처리 과정 <span id="pModel"></span></summary>
     <div class="pipe" id="pipe"><p class="note" style="margin:0">질문하거나 사진을 올리면 입력, 함께 넣은 맥락, 모델의 답이 여기에 단계별로 보여요.</p></div>
-  </div>
+    <div class="stats"><div><b id="sRep">0</b><span>열린 제보</span></div><div><b id="sAi">0</b><span>AI 호출</span></div><div><b id="sMs">-</b><span>최근 응답</span></div></div>
+  </details>
 </aside>
 </div>
 <footer>데이터: <span id="srcs">동국대학교 공식 캠퍼스맵 건물 목록</span>. 지도 © OpenStreetMap 기여자(ODbL). 3D: 팀 동국대 디오라마. 건물 접근성 기록: 동대신문(2025.04). 고장·공사는 학생 제보와 학교 등록으로만 들어와요. 시드 데이터(학생, 동행 요청)와 "학교 절차" 문서는 시연용 예시예요. 경로는 지도 데이터 기준이라 실제 통행과 다를 수 있어요.</footer>
 
 <button class="fab asst" id="asstFab" aria-label="베프에게 말하기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="30" height="30"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
-<button class="fab" id="sosBtn" aria-label="SOS 긴급 호출">SOS</button>
+<button class="fab" id="sosBtn" aria-label="SOS 긴급 호출"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="M12 8v5M12 16v.5"/></svg>SOS</span></button>
 
 <dialog id="login"><form class="dbody" id="loginForm">
   <h2>베프캠퍼스 시작하기</h2>

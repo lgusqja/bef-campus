@@ -173,8 +173,8 @@ export function createMap(svg, opts = {}) {
   const m = { VB: null, FULL: null, dest: null, route: null, stepAt: null, me: null, layers: { steps: true, elevator: true, entrance: true, reports: true, sos: true }, reports: [], sos: [], heat: null, onPick: null, onPoint: null, blocks: [], meLabel: '출발', pin: null };
   m.fit = () => {
     if (OSM) {
-      const xs = [], ys = []; PLACES.filter(p => p.ll && p.no < 38).forEach(p => { const [x, y] = xy(...p.ll); xs.push(x); ys.push(y) });
-      let x0 = Math.min(...xs) - 50, x1 = Math.max(...xs) + 50, y0 = Math.min(...ys) - 50, y1 = Math.max(...ys) + 50; const r = (svg.clientHeight / svg.clientWidth) || .7; let w = x1 - x0, h = y1 - y0; if (h / w > r) w = h / r; else h = w * r; m.FULL = [(x0 + x1 - w) / 2, (y0 + y1 - h) / 2, w, h]
+      const xs = [], ys = []; PLACES.filter(p => p.ll && p.bid && p.no < 38 && !['dorm', 'field', 'gym'].includes(p.id)).forEach(p => { const [x, y] = xy(...p.ll); xs.push(x); ys.push(y) });
+      let x0 = Math.min(...xs) - 35, x1 = Math.max(...xs) + 35, y0 = Math.min(...ys) - 35, y1 = Math.max(...ys) + 35; const r = (svg.clientHeight / svg.clientWidth) || .7; let w = x1 - x0, h = y1 - y0; if (h / w > r) w = h / r; else h = w * r; m.FULL = [(x0 + x1 - w) / 2, (y0 + y1 - h) / 2, w, h]
     } else m.FULL = [0, 0, 400, 260];
     m.VB = [...m.FULL]; m.draw();
   };
@@ -193,13 +193,14 @@ export function createMap(svg, opts = {}) {
     const heatOf = b => { if (!m.heat) return 0; const p = PLACES.find(p => p.bid?.includes(b.id)); return p ? (m.heat[p.id] || 0) / heatMax : 0 };
     for (const b of OSM.buildings) {
       const on = sel.has(b.id), h = heatOf(b);
-      const fill = on ? '#ffd400' : h ? `rgba(196,22,28,${.18 + h * .62})` : camp.has(b.id) ? 'var(--m-bld)' : 'var(--m-bld2)';
-      s += `<polygon points="${pp(b.c)}" style="fill:${fill};stroke:${on ? '#111' : 'var(--m-edge)'};stroke-width:${sw * (on ? 3 : 1)}"><title>${esc(b.name || '건물')}</title></polygon>`;
+      const fill = on ? 'var(--m-sel)' : h ? `rgba(196,22,28,${.18 + h * .62})` : camp.has(b.id) ? 'var(--m-bld)' : 'var(--m-bld2)';
+      s += `<polygon points="${pp(b.c)}" style="fill:${fill};stroke:${on ? 'var(--m-route)' : 'var(--m-edge)'};stroke-width:${sw * (on ? 3 : 1)}"><title>${esc(b.name || '건물')}</title></polygon>`;
     }
     if (m.route && !m.route.fail) {
       const c = [m.route.start, ...m.route.path.map(id => OSM.pts[id]), m.route.end];
-      s += `<polyline points="${pp(c)}" style="fill:none;stroke:#111;stroke-width:${sw * 11};stroke-linecap:round;stroke-linejoin:round"/><polyline points="${pp(c)}" style="fill:none;stroke:#ffd400;stroke-width:${sw * 6};stroke-linecap:round;stroke-linejoin:round"/>`;
-      if (m.stepAt) { const [x, y] = xy(...m.stepAt); s += `<circle cx="${x}" cy="${y}" r="${sw * 14}" style="fill:none;stroke:#0047c8;stroke-width:${sw * 4}"/>` }
+      s += `<polyline points="${pp(c)}" style="fill:none;stroke:#fff;stroke-width:${sw * 12};stroke-linecap:round;stroke-linejoin:round"/><polyline points="${pp(c)}" style="fill:none;stroke:var(--m-route);stroke-width:${sw * 7};stroke-linecap:round;stroke-linejoin:round"/>`;
+      { const [x, y] = xy(...m.route.end), r = sw * 11; s += `<path d="M${x} ${y}c${-r * 1.3} ${-r * 1.6} ${-r * 1.3} ${-r * 3.4} 0 ${-r * 3.4}s${r * 1.3} ${r * 1.8} 0 ${r * 3.4}z" fill="#dc2626" stroke="#fff" stroke-width="${sw * 3}"/><circle cx="${x}" cy="${y - r * 2.1}" r="${r * .45}" fill="#fff"/>` }
+      if (m.stepAt) { const [x, y] = xy(...m.stepAt); s += `<circle cx="${x}" cy="${y}" r="${sw * 14}" style="fill:#fff;stroke:var(--m-route);stroke-width:${sw * 5}"/>` }
     }
     for (const p of OSM.points) {
       const [x, y] = xy(p.lat, p.lon);
@@ -212,8 +213,8 @@ export function createMap(svg, opts = {}) {
     if (m.layers.sos) for (const a of m.sos.filter(a => a.status === 'active' && a.ll)) { const [x, y] = xy(...a.ll); s += `<g><circle cx="${x}" cy="${y}" r="${sw * 22}" fill="#c4161c" opacity=".25"><animate attributeName="r" values="${sw * 10};${sw * 30};${sw * 10}" dur="1.6s" repeatCount="indefinite"/></circle><circle cx="${x}" cy="${y}" r="${sw * 8}" fill="#c4161c" stroke="#fff" stroke-width="${sw * 3}"/><text x="${x}" y="${y + fs * 1.7}" text-anchor="middle" font-size="${fs}" font-weight="800" style="fill:#c4161c;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">SOS ${esc(a.who)}</text></g>` }
     for (const { l, na, nb } of LINK_EDGES) { const [x1, y1] = xy(...OSM.pts[na]), [x2, y2] = xy(...OSM.pts[nb]); s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" style="stroke:#7a3db8;stroke-width:${sw * 4};stroke-dasharray:${sw * 3} ${sw * 3}"><title>실내 연결: ${esc(l.note)}</title></line>` }
     for (const b of m.blocks) { const [x, y] = xy(...b.ll), rr = b.r; s += `<g><circle cx="${x}" cy="${y}" r="${rr}" style="fill:rgba(196,22,28,.22);stroke:#c4161c;stroke-width:${sw * 3};stroke-dasharray:${sw * 5} ${sw * 3}"/><text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="${fs * 1.2}" font-weight="900" style="fill:#c4161c;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">${b.kind === 'elevator' ? 'EV✕' : '공사'}</text><title>${esc(b.label)} (${b.src})</title></g>` }
-    if (m.pin) { const [x, y] = xy(...m.pin); s += `<circle cx="${x}" cy="${y}" r="${sw * 8}" fill="#ffd400" stroke="#111" stroke-width="${sw * 3}"/>` }
-    if (m.me) { const [x, y] = xy(...m.me); s += `<circle cx="${x}" cy="${y}" r="${sw * 9}" fill="#0047c8" stroke="#fff" stroke-width="${sw * 4}"/><text x="${x}" y="${y + fs * 1.6}" text-anchor="middle" font-size="${fs * .9}" font-weight="800" style="fill:#0047c8;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">${m.meLabel}</text>` }
+    if (m.pin) { const [x, y] = xy(...m.pin); s += `<circle cx="${x}" cy="${y}" r="${sw * 8}" fill="#2563eb" stroke="#fff" stroke-width="${sw * 3}"/>` }
+    if (m.me) { const [x, y] = xy(...m.me); s += `<circle cx="${x}" cy="${y}" r="${sw * 16}" fill="#2563eb" opacity=".18"/><circle cx="${x}" cy="${y}" r="${sw * 8}" fill="#2563eb" stroke="#fff" stroke-width="${sw * 4}"/><text x="${x}" y="${y + fs * 1.7}" text-anchor="middle" font-size="${fs * .9}" font-weight="800" style="fill:#1d4ed8;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">${m.meLabel}</text>` }
     svg.innerHTML = s;
   };
   const zoom = (f, cx, cy) => { if (!m.VB) return; cx ??= m.VB[0] + m.VB[2] / 2; cy ??= m.VB[1] + m.VB[3] / 2; const w = Math.min(m.FULL[2] * 1.5, Math.max(60, m.VB[2] * f)), h = w * m.VB[3] / m.VB[2]; m.VB = [cx - (cx - m.VB[0]) * w / m.VB[2], cy - (cy - m.VB[1]) * h / m.VB[3], w, h]; m.draw() };
