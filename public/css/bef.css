@@ -742,3 +742,24 @@ a.link{font-size:13px;color:var(--mute);text-decoration:none}
   .btn{border-radius:var(--r-sm)}
   .seg{border-radius:20px}.seg button{border-radius:16px}
 }
+
+/* 역할 D: 웹(넓은 화면)에도 같은 따뜻한 카드 디자인을 약하게 적용 */
+@media(min-width:861px){
+  :root{--bg:light-dark(#fff8f2,#16110d);--card:light-dark(#fdeee0,#2a2018);--line:light-dark(#f0e2d4,#382d23);--brand-soft:light-dark(#ffe8d4,#3a2410);
+    --r:22px;--r-sm:16px;--sh:0 0 0 1px var(--line)}
+  .rail{background:var(--bg);border-right-color:var(--line)}
+  .logo .mk{width:38px;height:38px;border-radius:12px;color:#fff}
+  nav.tabs button{border-radius:16px}
+  nav.tabs button[aria-selected=true]{background:var(--brand);color:var(--brand-ink)}
+  #v-home .ask2{position:relative;isolation:isolate;margin:56px 0 28px;background:none;box-shadow:none;padding:6px 6px 6px 18px;min-height:56px}
+  #v-home .ask2::before{content:"무엇을 도와드릴까요?";position:absolute;z-index:-2;inset:-58px -14px -14px;padding:14px 20px;border-radius:28px;background:linear-gradient(135deg,#ff8a2e,#ff6a00);box-shadow:0 14px 30px -12px rgb(255 106 0/.6);font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.3;color:#fff}
+  #v-home .ask2::after{content:"";position:absolute;z-index:-1;inset:0;border-radius:999px;background:#fff}
+  #v-home .ask2 input{color:#2a1c10}
+  #v-home .ask2 .micb{background:#fff1e5;color:#c2410c;border-radius:50%}
+  #v-home .ask2 .sendb{background:#2a1c10;color:#fff;border-radius:50%}
+  .tile{border-radius:22px}.tile.main{background:var(--brand-soft)}
+  .hstat button{border-radius:18px;background:var(--brand-soft);box-shadow:none}
+  .erow{border-radius:20px;padding:12px}.erow .date{width:56px;height:56px;border-radius:16px}
+  .tags span,.status,.badge,.acc{border-radius:999px;padding:2px 10px}
+  .seg{border-radius:20px}.seg button{border-radius:16px}
+}
