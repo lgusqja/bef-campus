@@ -1,0 +1,553 @@
+/* 베프캠퍼스 사용자 앱 */
+import { $, esc, store, uid, DAYS, nowHM, ago, fmtDate, onBus, emit, DB, PROFILES, NEEDS, SKILLS, getUser, setUser, isHelper, voice, say, hush, toast, S, AI, saveSettings, pipe, run, lastPipe, shrink, toImg, placeOptions, PLACE_NAME, DIORAMA_VIEW } from './core.js';
+import { PLACES, PL, OSM, loadCampus, createMap, routeTo, routeSummary, MODE_LABEL, dist, source } from './map.js';
+import { retrieve, KB } from './rag.js';
+import { certHTML } from './cert.js';
+import { score, recommend as recommendAll, FLOW, NEED2SKILL } from './matchcore.js';
+
+let user = getUser();
+let reports = DB.load('reports'), matches = DB.load('matches'), helpers = DB.load('helpers'), supports = DB.load('supports'), posts = DB.load('posts'), sos = DB.load('sos');
+const TT = DB.load('timetable');
+const reload = () => { reports = DB.load('reports'); matches = DB.load('matches'); helpers = DB.load('helpers'); supports = DB.load('supports'); posts = DB.load('posts'); sos = DB.load('sos') };
+const openReps = () => reports.filter(r => r.open);
+const prof = () => PROFILES[user?.type || 'wheel'];
+const meHelper = () => helpers.find(h => h.id === user?.hid);
+
+/* ================= 공통: 탭, 헤더 ================= */
+const VIEWS = ['home', 'map', 'match', 'support', 'profile'];
+function tab(v) {
+  document.querySelectorAll('nav.side [role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v));
+  document.querySelectorAll('section.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
+  if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
+  if (v === 'map') requestAnimationFrame(() => { if (!map.VB || !map.FULL || map.FULL[2] === 400) map.fit(); else map.draw() });
+  window.scrollTo({ top: 0 });
+}
+document.querySelector('nav.side').onclick = e => { const b = e.target.closest('[role=tab]'); if (b) tab(b.dataset.v) };
+function segs(attr, prefix) {
+  document.querySelectorAll(`[data-${attr}]`).forEach(b => b.onclick = () => showSeg(attr, prefix, b.dataset[attr]));
+}
+function showSeg(attr, prefix, v) {
+  document.querySelectorAll(`[data-${attr}]`).forEach(x => { x.setAttribute('aria-selected', x.dataset[attr] === v); const el = $(prefix + x.dataset[attr]); if (el) el.hidden = x.dataset[attr] !== v });
+}
+segs('mt', 'mt-'); segs('mx', 'mx-'); segs('sx', 'sx-');
+
+$('prof').innerHTML = Object.entries(PROFILES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+$('prof').onchange = () => { user.type = $('prof').value; setUser(user); voice.set(user.type !== 'deaf'); syncHeader(); if (ROUTE && !ROUTE.fail) showRoute(route(ROUTE.dest), routeCard); say(prof().label + ' 프로필로 바꿨어요. 경로는 ' + MODE_LABEL[prof().mode] + ' 기준이에요.') };
+$('bigBtn').onclick = () => { const on = document.body.classList.toggle('big'); $('bigBtn').setAttribute('aria-pressed', on); store.set('big', on) };
+if (store.get('big', false)) { document.body.classList.add('big'); $('bigBtn').setAttribute('aria-pressed', true) }
+$('voiceBtn').onclick = () => { voice.set(!voice.on); $('voiceBtn').setAttribute('aria-pressed', voice.on) };
+$('voiceBtn').setAttribute('aria-pressed', voice.on);
+$('meBtn').onclick = () => user ? tab('profile') : openLogin();
+function syncHeader() {
+  $('meAv').textContent = user?.name?.[0] || '?'; $('meName').textContent = user ? user.name : '로그인';
+  $('prof').value = user?.type || 'wheel'; $('aiStat').textContent = AI.label(); $('pModel').textContent = AI.label();
+  $('sRep').textContent = openReps().length; $('sAi').textContent = AI.stats.calls; $('sMs').textContent = AI.stats.ms ? (AI.stats.ms / 1000).toFixed(1) + '초' : '-';
+}
+const srcs = ['동국대학교 공식 캠퍼스맵 건물 목록']; const showSrcs = () => $('srcs').textContent = srcs.join(', ');
+
+/* ================= 로그인 ================= */
+let code = '';
+function openLogin() {
+  $('lgType').innerHTML = Object.entries(PROFILES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+  const role = () => document.querySelector('[name=role]:checked').value;
+  const sync = () => { const h = role() === 'helper'; $('lgNeedsT').textContent = h ? '제공할 수 있는 도움' : '필요한 도움'; $('lgNeeds').innerHTML = (h ? SKILLS : NEEDS).map(n => `<label><input type="checkbox" value="${n}">${n}</label>`).join(''); $('lgType').value = h ? 'none' : 'wheel' };
+  document.querySelectorAll('[name=role]').forEach(r => r.onchange = sync); sync();
+  $('login').showModal();
+}
+$('lgSend').onclick = () => {
+  const em = $('lgEmail').value.trim(); if (!/^[^@\s]+@([a-z0-9-]+\.)*dongguk\.edu$/i.test(em)) { $('lgCodeNote').textContent = '동국대 이메일(@dongguk.edu)만 가입할 수 있어요'; $('lgCodeNote').className = 'note warn'; return }
+  code = String(Math.floor(100000 + Math.random() * 900000)); $('lgCodeNote').className = 'note'; $('lgCodeNote').textContent = `시연용 인증 코드: ${code}`; $('lgCode').focus();
+};
+$('loginForm').onsubmit = e => {
+  e.preventDefault();
+  if (!code || $('lgCode').value.trim() !== code) { $('lgCodeNote').textContent = '인증 코드를 먼저 받아 입력해 주세요'; $('lgCodeNote').className = 'note warn'; return }
+  const role = document.querySelector('[name=role]:checked').value, picks = [...$('lgNeeds').querySelectorAll('input:checked')].map(i => i.value);
+  user = { id: uid('u'), name: $('lgName').value.trim(), email: $('lgEmail').value.trim(), role, type: $('lgType').value, needs: role === 'student' ? picks : [], skills: role === 'helper' ? picks : [], verified: true, joined: Date.now() };
+  if (role === 'helper') { const h = { id: uid('h'), name: user.name, dept: '동국대학교', skills: picks, manner: 5, hours: 0, done: 0, rate: 1, verified: true, near: 'newEng' }; helpers.push(h); DB.save('helpers', helpers); user.hid = h.id }
+  finishLogin();
+};
+$('lgDemo').onclick = () => {
+  const role = document.querySelector('[name=role]:checked').value;
+  user = role === 'helper' ? { id: 'demo-h', hid: 'h1', name: '김하늘', email: 'haneul@dongguk.edu', role: 'helper', type: 'none', skills: ['휠체어 이동 보조', '필기 도우미'], needs: [], verified: true, joined: Date.now() - 90 * 864e5 }
+    : { id: 'demo-s', name: '한지우', email: 'jiwoo@dongguk.edu', role: 'student', type: 'wheel', needs: ['휠체어 이동 보조', '필기 도우미'], skills: [], verified: true, joined: Date.now() - 200 * 864e5, guardian: '보호자(어머니) 010-****-1234' };
+  finishLogin();
+};
+function finishLogin() { setUser(user); voice.set(user.type !== 'deaf'); $('login').close(); syncHeader(); renderAll(); say(`${user.name}님, 베프캠퍼스에 오신 걸 환영해요.`) }
+
+/* ================= 홈 ================= */
+const ICON = {
+  map: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></svg>',
+  hand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3 3-5 6-5s6 2 6 5M12 20c0-3 3-5 6-5 1.5 0 3 .5 4 1.5"/></svg>',
+  doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M14 3v5h5"/></svg>',
+  warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/></svg>',
+};
+const todayTT = () => { const d = DAYS[new Date().getDay()]; const t = TT.filter(c => !c.d || c.d === d).sort((a, b) => a.t.localeCompare(b.t)); return t };
+const nextClass = () => { const n = nowHM(), t = todayTT(); const c = t.find(c => c.e > n); return c ? { ...c, when: c.t } : t[0] ? { ...t[0], when: '내일 ' + t[0].t } : null };
+let feedKind = '전체';
+function renderHome() {
+  $('h-home').textContent = user ? `${user.name}님, 안녕하세요` : '안녕하세요';
+  const myOpen = matches.filter(m => isHelper(user) ? m.helper === user.hid && m.status !== 'done' : m.by === user?.name && m.status !== 'done').length;
+  $('heroSub').textContent = isHelper(user) ? `지금 도움을 기다리는 동행 요청 ${matches.filter(m => m.status === 'open').length}건 · 내가 맡은 활동 ${myOpen}건` : `${prof().label} 프로필 · 진행 중인 동행 ${myOpen}건 · 캠퍼스 열린 제보 ${openReps().length}건`;
+  const c = nextClass();
+  if (isHelper(user)) {
+    const pick = recommendFor(meHelper())[0];
+    $('nextCls').innerHTML = pick ? `<div style="flex:1"><span class="note" style="color:#333">나에게 맞는 동행 요청</span><b>${esc(pick.m.title)}</b>${esc(PLACE_NAME[pick.m.place])} · ${when(pick.m.when)} · 적합도 ${pick.score}점</div><button class="btn sm" data-goto="match">보러 가기</button>` : '<div>지금은 맞는 요청이 없어요. 새 요청이 오면 알려 드릴게요.</div>';
+  } else $('nextCls').innerHTML = c ? `<div style="flex:1"><span class="note" style="color:#333">다음 수업 ${esc(c.when)}</span><b>${esc(c.c)}</b>${esc(c.room)}${openReps().some(r => r.place === c.p) ? ' · <b style="display:inline;font-size:inherit;color:#c4161c">이 건물에 제보 있음</b>' : ''}</div><button class="btn sm" data-nav="${esc(c.p)}">계단 없이 가는 길</button>` : '<div>오늘 남은 수업이 없어요.</div>';
+  $('quick').innerHTML = [['map', '길 찾기', '계단 없는 경로', 'map'], ['hand', isHelper(user) ? '동행 찾기' : '동행 요청', isHelper(user) ? '봉사시간 인정' : '같이 갈 친구', 'match'], ['doc', '편의지원 신청', 'AI가 초안 작성', 'support'], ['warn', '배리어 제보', '사진 한 장으로', 'report']]
+    .map(([i, t, s, go]) => `<button data-q="${go}">${ICON[i]}${t}<small>${s}</small></button>`).join('');
+  const kinds = ['전체', '지원 프로그램', '동행 모집', '대외활동', '인식 개선', '커뮤니티'];
+  $('feedFilter').innerHTML = kinds.map(k => `<button class="chip" data-fk="${k}" aria-pressed="${k === feedKind}">${k}</button>`).join('');
+  const list = posts.filter(p => feedKind === '전체' || p.kind === feedKind).sort((a, b) => b.t - a.t);
+  $('feed').innerHTML = list.map(p => `<article class="post"><div class="k">${esc(p.kind)}</div><h3>${esc(p.title)}</h3><div>${esc(p.body)}</div><div class="tags">${(p.tags || []).map(t => `<span>${esc(t)}</span>`).join('')}<span>${ago(p.t)}</span>${p.kind === '커뮤니티' ? `<button class="chip" data-like-post="${p.id}" style="min-height:30px;padding:2px 10px">공감 ${p.likes || 0}</button>` : ''}</div></article>`).join('') || '<div class="empty">글이 없어요</div>';
+  $('homeReps').innerHTML = openReps().slice(0, 4).map(r => `<div class="post" style="border-left:6px solid ${SEVC[r.sev]}"><div class="k" style="color:${SEVC[r.sev]}">${esc(PLACE_NAME[r.place])} · ${SEVT[r.sev]}</div><b>${esc(r.cat)}</b><div>${esc(r.summary)}</div><div class="note">대안: ${esc(r.advice)} · ${ago(r.t)}</div></div>`).join('') || '<div class="empty">열린 제보가 없어요</div>';
+}
+$('v-home').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.q) { if (b.dataset.q === 'report') { tab('map'); showSeg('mt', 'mt-', 'report') } else if (b.dataset.q === 'match') { tab('match'); showSeg('mx', 'mx-', isHelper(user) ? 'find' : 'new') } else tab(b.dataset.q) }
+  if (b.dataset.goto) tab(b.dataset.goto);
+  if (b.dataset.nav) { tab('map'); navTo(PL[b.dataset.nav]) }
+  if (b.dataset.fk) { feedKind = b.dataset.fk; renderHome() }
+  if (b.dataset.likePost) { const p = posts.find(x => x.id === b.dataset.likePost); p.likes = (p.likes || 0) + 1; DB.save('posts', posts); renderHome() }
+});
+$('postForm').onsubmit = e => { e.preventDefault(); posts.unshift({ id: uid('p'), kind: '커뮤니티', title: $('postT').value.trim(), body: $('postB').value.trim(), t: Date.now(), tags: [user?.name || '익명'], likes: 0 }); DB.save('posts', posts); e.target.reset(); feedKind = '커뮤니티'; renderHome(); toast('커뮤니티에 올렸어요') };
+
+/* ================= 지도 ================= */
+const map = createMap($('map'));
+map.onPick = p => { if (p) navTo(p) };
+$('zIn').onclick = () => map.zoom(.7); $('zOut').onclick = () => map.zoom(1.4); $('zFit').onclick = () => map.fit();
+const LAYERS = { steps: '계단', elevator: '엘리베이터', entrance: '출입구·화장실', reports: '제보' };
+$('layers').innerHTML = Object.entries(LAYERS).map(([k, v]) => `<label><input type="checkbox" data-layer="${k}" checked>${v}</label>`).join('');
+$('layers').onchange = e => { map.layers[e.target.dataset.layer] = e.target.checked; map.draw() };
+let GPS = null, ROUTE = null, routeCard = null, stepIdx = -1;
+function startLL() { const v = $('startSel').value; if (v === 'gps' && GPS) return GPS; return (PL[v] || PL.newEng)?.ll || null }
+const route = (dest, mode) => routeTo(dest, { start: startLL(), mode: mode || prof().mode, speed: prof().speed, clock: user?.type === 'blind', reports });
+function refreshSelects() {
+  $('repPlace').innerHTML = placeOptions($('repPlace').value || 'main');
+  const sv = $('startSel').value || store.get('start', 'newEng');
+  $('startSel').innerHTML = `<option value="gps">현재 GPS 위치</option>` + PLACES.filter(p => p.ll || !OSM).map(p => `<option value="${p.id}">${esc(p.name)}${p.id === 'newEng' ? ' (시연장)' : ''}</option>`).join('');
+  $('startSel').value = PL[sv] || sv === 'gps' ? sv : 'newEng';
+  map.me = startLL();
+}
+$('startSel').onchange = () => { const v = $('startSel').value; store.set('start', v); if (v === 'gps') startGPS(); map.me = startLL(); if (ROUTE && !ROUTE.fail) showRoute(route(ROUTE.dest, ROUTE.mode), routeCard); map.draw() };
+function startGPS() { if (!navigator.geolocation) return say('이 기기에서는 위치를 쓸 수 없어요.'); navigator.geolocation.watchPosition(p => { const ll = [p.coords.latitude, p.coords.longitude]; if (dist(ll, [37.558, 126.999]) < 1500) { GPS = ll; map.me = ll; map.draw() } else if (!GPS) say('지금 위치가 캠퍼스 밖이라 신공학관을 출발점으로 쓸게요.') }, () => say('위치 권한이 없어 신공학관을 출발점으로 쓸게요.'), { enableHighAccuracy: true }) }
+async function initMap() {
+  const ok = await loadCampus();
+  $('mapSrc').textContent = ok ? `${source} · 건물 ${OSM.buildings.length} · 길 ${OSM.ways.length} · 공식 건물 ${PLACES.filter(p => p.ll).length}/${PLACES.length} 연결` : '지도 데이터를 불러오지 못했어요';
+  if (ok) { srcs.push(source.includes('추출본') ? '팀 디오라마 OSM 추출본' : '오픈스트리트맵 건물·보행로·계단·출입구'); showSrcs() }
+  refreshSelects(); map.reports = reports; map.sos = sos; map.fit();
+}
+async function loadFac() {
+  try {
+    const r = await fetch('/api/facilities?q=' + encodeURIComponent('동국대학교')); if (!r.ok) return; const j = await r.json(); FAC = j.items || []; if (!FAC.length) return;
+    $('facPanel').hidden = false; $('facList').innerHTML = FAC.map(f => `<div><b>${esc(f.name)}</b><div class="tags">${f.facilities.slice(0, 12).map(x => `<span>${esc(x)}</span>`).join('') || '<span>편의시설 정보 없음</span>'}</div></div>`).join('');
+    srcs.push('한국사회보장정보원 장애인편의시설 현황'); showSrcs();
+  } catch (e) { }
+}
+let FAC = [];
+const norm = s => String(s || '').replace(/동국대학교|동국대|\s|\(.*?\)/g, '');
+const facFor = p => FAC.find(f => f.name && norm(f.name).includes(norm(p.name)));
+const placeInfo = p => { const f = facFor(p); return [p.amen && '편의시설: ' + p.amen, p.osm, f && f.facilities.length ? '공공데이터: ' + f.facilities.slice(0, 8).join(', ') : ''].filter(Boolean).join('. ') };
+
+/* 말로 길 찾기 (곁 음성 비서) */
+const SYS_ASSIST = () => `너는 동국대학교 서울캠퍼스에서 장애학생의 이동을 돕는 베프캠퍼스 길 안내 비서다.
+규칙:
+- 답은 ${user?.type === 'deaf' ? '화면에 글로 보인다' : '소리로 읽힌다'}. 2~3문장, 짧고 구체적으로.
+- 목적지가 있으면 장소 목록의 id를 고른다. 목록에 없는 장소는 지어내지 않는다.
+- 경로를 자세히 설명하지 않는다. 경로는 앱이 실제 지도로 따로 계산한다. 목적지 정보와 주의 사항만 말한다.
+- 편의지원 신청, 시험 편의, 행정 절차 질문이면 intent를 "support"로 하고 지원 탭에서 안내한다고 말한다.
+- 같이 갈 사람이 필요하다는 말이면 intent를 "match"로 한다.
+- 모르는 사실은 지어내지 않는다. 열린 제보가 목적지에 관련되면 반드시 경고하고 대안을 말한다.
+- 사용자 프로필(${prof().label})에 맞춰 말한다: ${prof().needs}.
+- 반드시 아래 JSON 하나만 출력한다.
+{"reply":"답","intent":"navigate|info|report|camera|support|match|other","destination":"장소 id 또는 null","warnings":["주의 사항"]}`;
+let HIST = [];
+const assistUser = q => `${HIST.length ? '최근 대화:\n' + HIST.map(h => `사용자: ${h.q}\n비서: ${h.a}`).join('\n') + '\n\n' : ''}현재 시각: ${nowHM()} (${DAYS[new Date().getDay()]}요일)
+출발 위치: ${$('startSel').value === 'gps' ? '현재 GPS 위치' : PL[$('startSel').value]?.name || '신공학관'}
+오늘 시간표: ${todayTT().map(c => `${c.t}-${c.e} ${c.c} (${c.room}, id=${c.p})`).join(' / ') || '없음'}
+장소(id=이름: 정보): ${PLACES.map(p => `${p.id}=${p.name}${placeInfo(p) ? ': ' + placeInfo(p) : ''}`).join(' / ')}
+열린 제보: ${openReps().map(r => `${PLACE_NAME[r.place]}: ${r.cat}, ${r.summary}. 대안: ${r.advice}`).join(' / ') || '없음'}
+질문: ${q}`;
+function demoAssist(q) {
+  const mk = (p, lead) => { const w = openReps().filter(r => r.place === p.id).map(r => `${r.cat}: ${r.advice}`); return { reply: `${lead}${placeInfo(p) ? ' ' + p.name + ' ' + placeInfo(p) + '.' : ''}${w.length ? ' 주의하세요. ' + w.join('. ') + '.' : ''}`, intent: 'navigate', destination: p.id, warnings: w } };
+  if (/수업|강의실|다음/.test(q)) { const c = nextClass() || todayTT()[0]; if (c && PL[c.p]) return mk(PL[c.p], `다음 수업은 ${c.t} ${c.c}, ${c.room}이에요.`) }
+  if (/신청|시험|연장|편의|자료/.test(q)) return { reply: '편의지원 신청은 지원 탭의 AI 행정지원에서 도와드릴게요. 규정을 찾아 신청서 초안까지 만들어 드려요.', intent: 'support', destination: null, warnings: [] };
+  if (/같이|동행|도와줄|도우미/.test(q)) return { reply: '같이 갈 학생을 찾아 드릴게요. 동행 요청을 쓰면 AI가 잘 맞는 도우미를 추천해요.', intent: 'match', destination: null, warnings: [] };
+  const hit = PLACES.slice().sort((a, b) => b.name.length - a.name.length).find(p => q.includes(p.name) || q.includes(p.name.replace(/관$/, '')) || (p.name.length > 3 && q.includes(p.name.replace(/[A-Z0-9]$/, ''))));
+  if (/화장실/.test(q)) return mk(PL.lib, '장애인 화장실은 중앙도서관, 혜화관, 신공학관 등에 있어요. 가까운 중앙도서관으로 안내할게요.');
+  if (/엘리베이터/.test(q) && !hit) return { reply: '원흥관 엘리베이터는 지금 점검 중이에요. 신공학관 쪽 엘리베이터를 이용하세요.', intent: 'info', destination: 'newEng', warnings: ['원흥관 엘리베이터 점검 중'] };
+  if (/고장|제보|막혔|공사/.test(q)) return { reply: '제보 화면을 열게요. 사진과 설명을 올리면 다른 학생들의 경로 계산에도 반영돼요.', intent: 'report', destination: null, warnings: [] };
+  if (/앞에|카메라|보여|읽어/.test(q)) return { reply: '카메라 눈을 켤게요. 휴대폰을 앞으로 들고 찍기를 누르세요.', intent: 'camera', destination: null, warnings: [] };
+  if (/밥|식당|점심|학식/.test(q)) return mk(PL.sangrok, '학생식당 상록원으로 안내할게요.');
+  if (/프린트|프린터|인쇄|복사/.test(q)) return mk(PL.lib, '중앙도서관 B1층에 복사실이 있어요.');
+  if (/증명서|발급/.test(q)) return mk(PL.hyehwa, '무인발급기는 혜화관 1층, 본관 3층, 신공학관 9층, 문화관 1층, 중앙도서관 입구에 있어요. 혜화관으로 안내할게요.');
+  if (hit) return mk(hit, `${hit.name}으로 안내할게요.`);
+  return { reply: '잘 이해하지 못했어요. "다음 수업 어디야", "중앙도서관 가는 길"처럼 말해 주세요.', intent: 'other', destination: null, warnings: [] };
+}
+const addMsg = (box, who, html) => { const d = document.createElement('div'); d.className = 'msg ' + who; d.innerHTML = html; $(box).prepend(d); return d };
+const modeBtns = m => `<div class="modes2" role="group" aria-label="경로 조건">${Object.entries(MODE_LABEL).map(([k, v]) => `<button data-mode="${k}" aria-pressed="${k === m}">${v}</button>`).join('')}</div>`;
+function routeHTML(R) {
+  if (!R) return `<div class="note" style="color:#333;margin-top:6px">지도 데이터가 연결되면 실제 길로 경로를 계산해요.</div>`;
+  if (R.fail) return `<div class="route"><div class="sum">${esc(routeSummary(R))}</div>${modeBtns(R.mode)}</div>`;
+  const reps = openReps().filter(x => x.place === R.dest.id);
+  return `<div class="route"><div class="sum">${esc(routeSummary(R))}</div>${reps.length ? `<div class="warn">${reps.map(r => esc(r.cat + ': ' + r.advice)).join('<br>')}</div>` : ''}${openReps().some(r => r.sev >= 3 && r.place !== R.dest.id) && R.mode !== 'short' ? '<div class="note">통행 불가 제보가 있는 건물 주변은 피해서 계산했어요.</div>' : ''}<ol>${R.steps.map((s, i) => `<li data-i="${i}">${esc(s.t)}</li>`).join('')}</ol>${modeBtns(R.mode)}<div class="row" style="margin-top:8px"><button class="btn sm" data-go="start">음성 안내 시작</button><button class="btn alt sm" data-go="next">다음 안내 <kbd>N</kbd></button>${DIORAMA_VIEW[R.dest.id] ? `<button class="btn alt sm" data-go="3d">도착지 3D로 미리 보기</button>` : ''}<button class="btn alt sm" data-go="match">같이 갈 사람 찾기</button></div></div>`;
+}
+function showRoute(R, card) { ROUTE = R; stepIdx = -1; routeCard = card; map.route = R; map.stepAt = null; map.dest = R?.dest || map.dest; const box = card?.querySelector('.go-route'); if (box) box.innerHTML = routeHTML(R); if (R && !R.fail) map.fitRoute(R); else map.draw() }
+function navTo(p) {
+  if (!p) return; showSeg('mt', 'mt-', 'ask');
+  const card = addMsg('chat', 'a', `<div>${esc(p.name)}${placeInfo(p) ? ': ' + esc(placeInfo(p)) : ''}</div><div class="go"><b>${esc(p.name)}까지 길 안내</b><div class="go-route"></div></div>`);
+  const R = route(p); showRoute(R, card);
+  pipe([{ t: '목적지 선택', d: p.name, st: 'done' }, { t: '실제 지도로 경로 계산', d: R && !R.fail ? routeSummary(R) : '경로를 찾지 못했어요', st: 'done' }]);
+  say(R && !R.fail ? routeSummary(R) : `${p.name} 위치를 지도에 표시했어요.`);
+}
+async function assist(q) {
+  q = q.trim(); if (!q) return; hush(); addMsg('chat', 'u', esc(q));
+  const { out } = await run({ input: q, context: [{ t: '함께 넣은 맥락', d: `시간표 ${todayTT().length}개, 건물 ${PLACES.length}곳(공식 목록${OSM ? ' + 지도 출입구·엘리베이터' : ''}${FAC.length ? ' + 공공데이터 편의시설' : ''}), 열린 제보 ${openReps().length}건, 프로필 ${prof().label}` }], system: SYS_ASSIST(), user: assistUser(q), demo: () => demoAssist(q) });
+  HIST = [...HIST, { q, a: String(out.reply || '').slice(0, 200) }].slice(-4);
+  const p = PL[out.destination]; map.dest = p || null;
+  let h = `<div>${esc(out.reply)}</div>`;
+  if (out.intent === 'navigate' && p) h += `<div class="go"><b>${esc(p.name)}까지 길 안내</b>${(out.warnings || []).length ? `<ul>${out.warnings.map(w => `<li class="warn">${esc(w)}</li>`).join('')}</ul>` : ''}<div class="go-route"></div></div>`;
+  if (out.intent === 'support') h += `<div class="row" style="margin-top:8px"><button class="btn y sm" data-jump="support" data-q="${esc(q)}">AI 행정지원으로 이어서 묻기</button></div>`;
+  if (out.intent === 'match') h += `<div class="row" style="margin-top:8px"><button class="btn y sm" data-jump="match">동행 요청 쓰기</button></div>`;
+  h += `<div class="meta">${esc(AI.label())}</div>`;
+  const card = addMsg('chat', 'a', h);
+  let R = null;
+  if (out.intent === 'navigate' && p) { R = route(p); showRoute(R, card); if (R && !R.fail) pipe([...lastPipe, { t: '실제 지도로 경로 계산', d: routeSummary(R), st: 'done' }]) }
+  else { ROUTE = null; map.route = null; if (p) map.focus(p.ll); else map.draw() }
+  say(out.reply + (R && !R.fail ? ' ' + routeSummary(R) + '.' : ''));
+  if (out.intent === 'camera') setTimeout(() => showSeg('mt', 'mt-', 'eye'), 900);
+  if (out.intent === 'report') setTimeout(() => showSeg('mt', 'mt-', 'report'), 900);
+}
+function goStep(i) { if (!ROUTE || ROUTE.fail) return; stepIdx = Math.max(0, Math.min(ROUTE.steps.length - 1, i)); routeCard?.querySelectorAll('.route li').forEach(li => li.classList.toggle('cur', +li.dataset.i === stepIdx)); const s = ROUTE.steps[stepIdx]; map.stepAt = s.at; map.draw(); say(`${stepIdx + 1}단계. ${s.t}`) }
+$('chat').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const card = b.closest('.msg');
+  if (b.dataset.mode && ROUTE) { const R = route(ROUTE.dest, b.dataset.mode); showRoute(R, card); say(routeSummary(R)) }
+  if (b.dataset.go === 'start') { routeCard = card; goStep(0) }
+  if (b.dataset.go === 'next') { routeCard = card; goStep(stepIdx + 1) }
+  if (b.dataset.go === '3d') open3D(ROUTE?.dest?.id, 'eye');
+  if (b.dataset.go === 'match') { tab('match'); showSeg('mx', 'mx-', 'new'); $('mPlace').value = ROUTE?.dest?.id || 'lib'; $('mCat').value = '수업 이동' }
+  if (b.dataset.jump === 'support') { tab('support'); askSupport(b.dataset.q) }
+  if (b.dataset.jump === 'match') { tab('match'); showSeg('mx', 'mx-', 'new') }
+});
+['다음 수업 강의실 어디야?', '중앙도서관 가는 길 알려줘', '장애인 화장실 어디 있어', '같이 갈 사람이 필요해', '엘리베이터 고장 제보할래'].forEach(c => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = c; b.onclick = () => assist(c); $('chips').append(b) });
+$('askForm').onsubmit = e => { e.preventDefault(); assist($('askIn').value); $('askIn').value = '' };
+
+/* 음성 입력 */
+let rec = null, listening = false, heardTxt = '';
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+function setMic(on) { listening = on; $('micBtn').classList.toggle('live', on); $('micBtn').setAttribute('aria-label', on ? '말하기 멈추기' : '말하기 시작') }
+function micToggle() {
+  if (listening) { rec?.stop(); return }
+  hush(); heardTxt = ''; $('heard').textContent = '';
+  if (!SR) { $('heard').textContent = '이 브라우저는 음성 인식을 지원하지 않아요. 입력창을 써 주세요.'; return }
+  rec = new SR(); rec.lang = 'ko-KR'; rec.interimResults = true;
+  rec.onresult = e => { let f = '', p = ''; for (const r of e.results) (r.isFinal ? f += r[0].transcript : p += r[0].transcript); heardTxt = f || p; $('heard').textContent = heardTxt };
+  rec.onend = () => { setMic(false); if (heardTxt) assist(heardTxt) };
+  rec.onerror = e => { $('heard').textContent = '마이크를 쓸 수 없어요 (' + e.error + '). 입력창을 써 주세요.' };
+  try { rec.start(); setMic(true); $('heard').textContent = '듣고 있어요. 다시 누르면 보내요' } catch (e) { }
+}
+$('micBtn').onclick = micToggle;
+
+/* 카메라 눈 */
+const MODES = [
+  { id: 'path', t: '길 살피기', s: '문, 계단, 장애물', sys: '사진은 시각장애 학생이 들고 있는 카메라의 앞 모습이다. 걷기에 필요한 것만 말한다: 문과 입구, 계단과 단차, 엘리베이터, 장애물, 사람. 위치는 "정면", "왼쪽", "오른쪽 2시 방향"처럼, 거리는 "약 3미터"처럼 말한다. 위험이 있으면 가장 먼저 말한다.' },
+  { id: 'read', t: '글자 읽기', s: '표지판, 호실, 안내문', sys: '사진 속 글자(표지판, 호실 번호, 안내문)를 읽어 준다. 중요한 것부터, 위치와 함께 말한다. 읽을 수 없으면 카메라를 어떻게 움직이라고 말한다.' },
+  { id: 'scene', t: '주변 설명', s: '여기가 어떤 곳인지', sys: '사진 속 장소가 어떤 곳인지 2~3문장으로 설명한다. 이동에 필요한 정보를 우선한다.' },
+];
+let camMode = 'path', stream = null, autoT = null, lastImg = null, eyeBusy = false;
+$('modes').innerHTML = MODES.map(m => `<button data-m="${m.id}" aria-pressed="${m.id === camMode}">${m.t}<small>${m.s}</small></button>`).join('');
+$('modes').onclick = e => { const b = e.target.closest('button'); if (!b) return; camMode = b.dataset.m;[...$('modes').children].forEach(x => x.setAttribute('aria-pressed', x === b)); say(MODES.find(m => m.id === camMode).t + ' 모드') };
+const EYE_FMT = '\n반드시 아래 JSON 하나만 출력한다.\n{"speech":"읽어 줄 2문장 이내 안내","hazards":["위험 요소, 없으면 빈 배열"],"text_found":["읽은 글자, 없으면 빈 배열"],"next":"사용자가 다음에 할 행동 한 줄"}';
+const DEMO_EYE = {
+  path: { speech: '정면 약 4미터에 유리 자동문이 있어요. 문 앞 오른쪽에 계단 두 칸이 있으니 왼쪽 경사로로 가세요.', hazards: ['오른쪽 계단 2칸'], text_found: [], next: '왼쪽으로 반 걸음 옮긴 뒤 직진하세요.' },
+  read: { speech: '오른쪽 벽 표지판에 "엘리베이터, 강의실 3101에서 3120"이라고 적혀 있어요. 화살표는 왼쪽을 가리켜요.', hazards: [], text_found: ['엘리베이터', '3101~3120 →'], next: '왼쪽 복도로 약 10미터 가세요.' },
+  scene: { speech: '건물 1층 로비예요. 정면에 안내 데스크, 왼쪽에 엘리베이터 두 대가 있어요.', hazards: ['지나가는 사람'], text_found: [], next: '왼쪽 엘리베이터로 이동하세요.' }
+};
+async function grab() { const v = $('vid'), w = Math.min(1024, v.videoWidth || 1024), h = Math.round(w * (v.videoHeight || 768) / (v.videoWidth || 1024)); const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(v, 0, 0, w, h); return toImg(await new Promise(r => c.toBlob(r, 'image/jpeg', .8))) }
+async function look(img) {
+  if (eyeBusy) return; eyeBusy = true; lastImg = img; const m = MODES.find(x => x.id === camMode);
+  $('eyeOut').hidden = false; $('eyeOut').innerHTML = '<div class="big">살펴보는 중이에요…</div>';
+  const { out } = await run({ input: '카메라 사진 · ' + m.t, context: [{ t: '함께 넣은 맥락', d: '사진 1장 + 모드별 지시' + (map.dest ? ` + 목적지 ${map.dest.name}` : '') }], system: '너는 장애학생의 눈이 되어 주는 캠퍼스 비서다. ' + m.sys + (map.dest ? ` 사용자는 ${map.dest.name}을 찾아가는 중이다.` : '') + EYE_FMT, user: '모드: ' + m.t + '. 이 사진을 보고 안내해 줘.', img, demo: () => DEMO_EYE[camMode] });
+  $('eyeOut').innerHTML = `<div class="big">${esc(out.speech)}</div>${(out.hazards || []).length ? `<div class="hz">${out.hazards.map(h => `<span>${esc(h)}</span>`).join('')}</div>` : ''}${(out.text_found || []).length ? `<p style="margin:8px 0 0">읽은 글자: ${out.text_found.map(esc).join(', ')}</p>` : ''}${out.next ? `<p style="margin:8px 0 0"><b>다음 행동:</b> ${esc(out.next)}</p>` : ''}<div class="note">${esc(AI.label())}</div>`;
+  say(out.speech + (out.next ? ' ' + out.next : '')); eyeBusy = false;
+}
+$('camOn').onclick = async () => {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; $('vid').hidden = true; $('camPh').hidden = false; $('camTag').textContent = '카메라 꺼짐'; $('camOn').textContent = '카메라 켜기'; $('snap').disabled = true; $('autoBtn').disabled = true; stopAuto(); return }
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: 1280 } }); $('vid').srcObject = stream; $('vid').hidden = false; $('shot').hidden = true; $('camPh').hidden = true; $('camTag').textContent = '실시간'; $('camOn').textContent = '카메라 끄기'; $('snap').disabled = false; $('autoBtn').disabled = false; say('카메라를 켰어요. 앞을 비추고 읽어 줘 버튼을 누르세요.') }
+  catch (e) { $('camPh').textContent = '이 화면에서는 카메라를 켤 수 없어요. "사진 올리기"로 찍은 사진을 넣어 주세요.'; say('카메라를 켤 수 없어요. 사진 올리기를 이용해 주세요.') }
+};
+$('snap').onclick = async () => { if (stream) look(await grab()); else if (lastImg) look(lastImg) };
+$('camFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; const img = await shrink(f); $('shot').src = img.url; $('shot').hidden = false; $('vid').hidden = true; $('camPh').hidden = true; $('camTag').textContent = '사진'; $('snap').disabled = false; look(img) };
+function stopAuto() { clearInterval(autoT); autoT = null; $('autoBtn').setAttribute('aria-pressed', 'false'); $('autoBtn').textContent = '자동 안내 끔' }
+$('autoBtn').onclick = () => { if (autoT) return stopAuto(); autoT = setInterval(async () => { if (stream && !eyeBusy && !(window.speechSynthesis?.speaking)) look(await grab()) }, 6000); $('autoBtn').setAttribute('aria-pressed', 'true'); $('autoBtn').textContent = '자동 안내 켬 (6초마다)'; say('6초마다 자동으로 안내할게요.') };
+
+/* 배리어 제보 */
+let repImg = null;
+$('repFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; repImg = await shrink(f); $('repThumb').src = repImg.url; $('repThumb').style.display = 'block' };
+const CATS = ['엘리베이터 고장', '공사 구간', '계단·단차', '경사로 막힘', '점자블록 훼손', '출입문 문제', '기타'];
+const SYS_REP = `너는 캠퍼스 접근성 제보를 분류하는 AI다. 사진과 설명을 보고 분류한다.
+- cat은 다음 중 하나: ${CATS.join(', ')}
+- sev: 1(불편) 2(우회 필요) 3(통행 불가)
+- who: 영향을 받는 학생 유형 배열. "휠체어","시각장애","청각장애","보행 보조" 중에서 고른다.
+- summary: 다른 학생에게 읽어 줄 한 문장. advice: 우회 방법 한 줄.
+반드시 JSON 하나만 출력한다. {"cat":"","sev":1,"who":[],"summary":"","advice":""}`;
+function demoRep(text, place) {
+  const p = PLACE_NAME[place]; const pick = (re, c, s, w, a) => re.test(text) && { cat: c, sev: s, who: w, summary: (text.includes(p) ? '' : p + ' ') + text.replace(/\s+/g, ' ').slice(0, 60), advice: a };
+  return pick(/엘리베이터|승강기/, '엘리베이터 고장', 3, ['휠체어', '보행 보조', '시각장애'], '가까운 건물 엘리베이터와 연결 통로로 우회') || pick(/공사|펜스|가림막/, '공사 구간', 2, ['시각장애', '휠체어'], '공사 구간 반대편 보행로 이용')
+    || pick(/계단|턱|단차/, '계단·단차', 2, ['휠체어', '보행 보조'], '경사로가 있는 다른 입구 이용') || pick(/점자|블록/, '점자블록 훼손', 2, ['시각장애'], '벽을 따라 이동하거나 도움 요청')
+    || pick(/경사로|자전거|막/, '경사로 막힘', 3, ['휠체어', '보행 보조'], '다른 입구 이용, 관리실에 연락') || pick(/문/, '출입문 문제', 2, ['휠체어', '시각장애'], '옆 출입문 이용')
+    || { cat: '기타', sev: 1, who: ['시각장애', '휠체어'], summary: `${p}: ${text.slice(0, 40)}`, advice: '현장 확인 전까지 주의해서 이동' };
+}
+$('repForm').onsubmit = async e => {
+  e.preventDefault(); const text = $('repText').value.trim(), place = $('repPlace').value;
+  if (!text && !repImg) { $('repText').focus(); say('사진이나 설명을 하나 이상 넣어 주세요.'); return }
+  $('repGo').disabled = true; $('repGo').textContent = 'AI가 분류하는 중…';
+  const { out } = await run({ input: text || '사진 제보', context: [{ t: '함께 넣은 맥락', d: `${repImg ? '사진 1장 + ' : ''}장소 ${PLACE_NAME[place]}` }], system: SYS_REP, user: `장소: ${PLACE_NAME[place]}\n설명: ${text || '(설명 없음, 사진을 보고 판단)'}`, img: repImg, demo: () => demoRep(text || '사진 제보', place) });
+  const r = { id: uid('r'), place, cat: CATS.includes(out.cat) ? out.cat : '기타', sev: Math.min(3, Math.max(1, +out.sev || 1)), who: Array.isArray(out.who) ? out.who.slice(0, 4).map(String) : [], summary: String(out.summary || text), advice: String(out.advice || ''), t: Date.now(), open: true, likes: 0, by: user?.name };
+  reports.unshift(r); DB.save('reports', reports, 'new'); $('repForm').reset(); repImg = null; $('repThumb').style.display = 'none'; $('repGo').disabled = false; $('repGo').textContent = 'AI로 분류하고 올리기';
+  renderReps(); map.draw(); syncHeader();
+  say(`${r.cat}, 심각도 ${r.sev}로 분류했어요. ${r.summary}. 길 안내와 센터 대시보드에 반영했어요.`);
+};
+const SEVC = ['', '#0047c8', '#e08a00', '#c4161c'], SEVT = ['', '불편', '우회 필요', '통행 불가'];
+function renderReps() {
+  $('repCount').textContent = `열린 제보 ${openReps().length}건`;
+  $('repList').innerHTML = reports.map(r => `<div class="rc" style="${r.open ? '' : 'opacity:.55'}"><div class="sev" style="background:${SEVC[r.sev]}"></div><div><h3>${esc(PLACE_NAME[r.place])} · ${esc(r.cat)}</h3><div>${esc(r.summary)}</div>${r.advice ? `<div><b>대안:</b> ${esc(r.advice)}</div>` : ''}<div class="tags"><span>${SEVT[r.sev]}</span>${r.who.map(w => `<span>${esc(w)}</span>`).join('')}<span>${ago(r.t)}</span>${r.open ? '' : '<span class="ok">해결됨</span>'}</div><div class="row" style="margin-top:8px"><button class="btn alt sm" data-like="${r.id}">공감 ${r.likes || 0}</button></div></div></div>`).join('');
+}
+$('repList').onclick = e => { const b = e.target.closest('[data-like]'); if (!b) return; const r = reports.find(x => x.id === b.dataset.like); r.likes = (r.likes || 0) + 1; DB.save('reports', reports); renderReps() };
+
+/* 3D: 팀 디오라마(전경·눈높이), 지형 모형, 실내 3DGS 뷰어 */
+let dioPlace = null;
+function open3D(placeId, kind = 'diorama') { dioPlace = placeId; $('dio').showModal(); set3D(kind) }
+function set3D(kind) {
+  document.querySelectorAll('#dioTabs [data-d]').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === kind));
+  const v = DIORAMA_VIEW[dioPlace], q = new URLSearchParams();
+  let url, note;
+  if (kind === 'diorama') { q.set('routes', '1'); if (v) q.set('view', v); url = '/3d/diorama.html?' + q; note = `팀 디오라마(동국대 3D 모형)에 교내 보행로를 겹쳐 보여요. 밝은 초록은 보행로·계단, 진초록은 차도예요.${v ? ` ${v} 시점으로 열었어요.` : ''}` }
+  else if (kind === 'eye') { q.set('view', v || '팔정도'); q.set('eye', '1'); url = '/3d/diorama.html?' + q; note = `${v || '팔정도'} 앞을 사람 눈높이에서 봐요. 드래그로 시선을 돌리고 휠로 확대해요. 방문 전에 입구 모양과 계단 위치를 미리 확인할 수 있어요.` }
+  else if (kind === 'terrain') { url = '/3d/terrain.html'; note = '지형 표고를 반영한 3D 모형이에요. 등고선·지형 단면으로 후문, 만해광장, 팔정도 사이 경사를 볼 수 있어요. 추정 표고라 휠체어 통행 판정에는 쓰지 않아요.' }
+  else { url = '/3d/splat.html' + (dioPlace ? '?place=' + encodeURIComponent(PLACE_NAME[dioPlace] || '') : ''); note = '실내를 영상으로 찍어 만든 Gaussian Splatting 장면(.ply/.splat)을 띄우는 뷰어예요. 촬영본이 아직 없어 공개 샘플 장면으로 기술을 보여 주고, 접근성 정보(복도 폭, 단차, 엘리베이터)를 함께 표시해요.' }
+  $('dioNote').textContent = note; if ($('dioFrame').dataset.src !== url) { $('dioFrame').src = url; $('dioFrame').dataset.src = url }
+}
+$('dioTabs').onclick = e => { const b = e.target.closest('[data-d]'); if (b) set3D(b.dataset.d) };
+$('dioBtn').onclick = () => open3D(map.dest?.id || null, 'diorama');
+
+/* ================= 매칭 ================= */
+const when = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}(${DAYS[d.getDay()]}) ${d.toTimeString().slice(0, 5)}` };
+const CATS_M = ['수업 이동', '도서관 이용', '식사', '행사 참여', '공모전', '동아리', '축제', '봉사활동', '문화시설 방문', '여행'];
+const recommend = m => recommendAll(helpers, m);
+const recommendFor = h => h ? matches.filter(m => m.status === 'open').map(m => ({ m, ...score(h, m) })).sort((a, b) => b.score - a.score) : [];
+function flowHTML(s) { const i = FLOW.findIndex(f => f[0] === s); return `<div class="flow" aria-label="진행 단계: ${FLOW[i]?.[1]}">${FLOW.map((f, j) => `<div class="${j < i ? 'on' : j === i ? 'cur' : ''}">${f[1]}</div>`).join('')}</div>` }
+function trust(h) { return h ? `<span class="badge">✓ 학교 이메일 인증</span> <span class="badge" style="border-color:var(--ink);color:var(--ink)">매너 ${h.manner.toFixed(1)}</span> <span class="badge" style="border-color:var(--ink);color:var(--ink)">봉사 ${h.hours}시간</span>` : '' }
+let mFilt = '전체';
+function matchCard(m, opts = {}) {
+  const h = helpers.find(x => x.id === m.helper), mine = m.by === user?.name || (m.helper && m.helper === user?.hid);
+  const fit = isHelper(user) && m.status === 'open' ? score(meHelper() || helpers[0], m) : null;
+  let act = '';
+  if (isHelper(user)) {
+    if (m.status === 'open') act = `<button class="btn y sm" data-apply="${m.id}">동행 신청하기</button>`;
+  } else if (m.by === user?.name && m.status === 'open') act = `<button class="btn alt sm" data-rec="${m.id}">AI 추천 도우미 보기</button>`;
+  if (mine) {
+    if (m.status === 'matched') act += `<button class="btn sm" data-adv="${m.id}" data-to="schedule">일정 확정</button>`;
+    if (m.status === 'schedule') act += `<button class="btn sm" data-adv="${m.id}" data-to="progress">만나서 활동 시작</button>`;
+    if (m.status === 'progress') act += `<button class="btn sm" data-adv="${m.id}" data-to="done">활동 종료</button>`;
+    if (m.status === 'done') act += m.cert ? `<button class="btn alt sm" data-cert="${m.id}">활동확인서 보기</button>` : `<span class="note">센터가 활동확인서를 발급하는 중이에요</span>`;
+    if (m.helper && m.status !== 'done') act += `<a class="btn alt sm" href="#" data-chatm="${m.id}">오픈채팅으로 조율</a>`;
+  }
+  return `<article class="mc ${mine ? 'mine' : ''}"><div class="top"><span class="cat">${esc(m.cat)}</span><span class="note">${esc(PLACE_NAME[m.place])}${m.to ? ' → ' + esc(PLACE_NAME[m.to]) : ''} · ${when(m.when)} · ${m.dur}분</span>${fit ? `<span class="tags"><span class="y">나와 적합도 ${fit.score}점</span></span>` : ''}</div>
+  <h3>${esc(m.title)}</h3><div>${esc(m.note)}</div>
+  <div class="tags"><span>요청 ${esc(m.by)}</span>${m.needs.map(n => `<span>${esc(n)}</span>`).join('')}<span class="ok">봉사시간 인정</span><span>${ago(m.created)}</span></div>
+  ${opts.flow || mine ? flowHTML(m.status) : ''}${h ? `<div class="meta">동행: <b>${esc(h.name)}</b> (${esc(h.dept)}) ${trust(h)}</div>` : ''}
+  <div class="row">${act}</div><div class="recbox"></div></article>`;
+}
+function renderMatch() {
+  $('matchLead').textContent = isHelper(user) ? '도움이 필요한 학생과 수업 이동부터 축제, 공모전, 봉사까지 함께해요. 활동은 봉사시간·비교과 인증으로 이어져요.' : '수업 이동, 식사, 행사, 공모전, 동아리까지 같이 할 학생을 찾아요. 학교 이메일 인증과 매너 점수가 있는 학생만 신청할 수 있어요.';
+  $('mxNew').textContent = isHelper(user) ? '제공 가능 시간 등록' : '동행 요청 쓰기';
+  const cats = ['전체', ...CATS_M.filter(c => matches.some(m => m.cat === c && m.status === 'open'))];
+  $('mFilter').innerHTML = cats.map(c => `<button class="chip" data-mf="${c}" aria-pressed="${c === mFilt}">${c}</button>`).join('');
+  let open = matches.filter(m => m.status === 'open' && (mFilt === '전체' || m.cat === mFilt));
+  if (isHelper(user)) { const me = meHelper() || helpers[0]; open = open.sort((a, b) => score(me, b).score - score(me, a).score) } else open.sort((a, b) => a.when - b.when);
+  $('mList').innerHTML = open.map(m => matchCard(m)).join('') || '<div class="empty">지금 열린 요청이 없어요</div>';
+  const mine = matches.filter(m => m.by === user?.name || (user?.hid && m.helper === user.hid)).sort((a, b) => b.created - a.created);
+  $('mMine').innerHTML = mine.map(m => matchCard(m, { flow: true })).join('') || '<div class="empty">아직 매칭이 없어요</div>';
+  if (isHelper(user)) {
+    $('mForm').innerHTML = `<p>요일과 시간, 가능한 도움을 등록하면 맞는 요청이 생길 때 알려 드려요.</p><fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:6px">제공 가능한 도움</legend><div class="checks">${SKILLS.map(s => `<label><input type="checkbox" value="${s}" ${(meHelper()?.skills || []).includes(s) ? 'checked' : ''}>${s}</label>`).join('')}</div></fieldset><label>주로 있는 건물<select id="hNear">${placeOptions(meHelper()?.near || 'newEng')}</select></label><label>가능한 시간<input type="text" id="hTime" value="${esc(meHelper()?.time || '월·수 13:00~15:00, 금 오후')}"></label><button class="btn y">등록하기</button>`;
+  }
+}
+const fillForm = () => { if (isHelper(user)) return; $('mCat').innerHTML = CATS_M.map(c => `<option>${c}</option>`).join(''); $('mPlace').innerHTML = placeOptions('lib'); $('mNeeds').innerHTML = NEEDS.map(n => `<label><input type="checkbox" value="${n}" ${(user?.needs || []).includes(n) ? 'checked' : ''}>${n}</label>`).join(''); const d = new Date(Date.now() + 864e5); d.setHours(13, 0, 0, 0); $('mWhen').value = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16) };
+$('mForm').onsubmit = async e => {
+  e.preventDefault();
+  if (isHelper(user)) { const h = meHelper(); if (h) { h.skills = [...$('mForm').querySelectorAll('input:checked')].map(i => i.value); h.near = $('hNear').value; h.time = $('hTime').value; DB.save('helpers', helpers) } toast('제공 가능 정보를 등록했어요'); showSeg('mx', 'mx-', 'find'); renderMatch(); return }
+  const m = { id: uid('m'), by: user.name, byType: user.type, cat: $('mCat').value, title: $('mTitle').value.trim(), place: $('mPlace').value, when: new Date($('mWhen').value).getTime(), dur: +$('mDur').value || 60, needs: [...$('mNeeds').querySelectorAll('input:checked')].map(i => i.value), note: $('mNote').value.trim(), status: 'open', created: Date.now(), log: [] };
+  matches.unshift(m); DB.save('matches', matches, 'new');
+  $('mRec').innerHTML = `<h2 style="margin-top:18px">요청을 올렸어요</h2>${matchCard(m)}`;
+  showRec(m, $('mRec').querySelector('.recbox')); renderMatch(); toast('동행 요청을 올렸어요. 센터 매칭 관리에도 보여요');
+};
+async function showRec(m, box) {
+  const top = recommend(m).slice(0, 3);
+  box.innerHTML = '<p class="note">AI가 도우미를 고르는 중…</p>';
+  const ctx = top.map(t => `${t.h.id}: ${t.h.name}, ${t.h.dept}, 역량 ${t.h.skills.join('/')}, 매너 ${t.h.manner}, 완료율 ${Math.round(t.h.rate * 100)}%, 활동 ${t.h.done}회, 요청 장소까지 약 ${t.d}m, 점수 ${t.score}`).join('\n');
+  const { out } = await run({
+    input: '동행 요청: ' + m.title, context: [{ t: '추천 점수 계산', d: '필요한 도움 충족 40 + 매너 25 + 완료율 20 + 거리 10 + 학교 인증 5' }, { t: '후보 상위 3명', pre: ctx }],
+    system: '너는 장애학생 동행 매칭 도우미다. 점수가 계산된 후보를 보고 각 후보를 추천하는 이유를 요청 학생에게 한 문장으로 설명한다. 점수 순서를 바꾸지 않는다. 사실만 쓴다. 반드시 JSON 하나만 출력한다. {"picks":[{"id":"후보 id","why":"한 문장"}],"tip":"요청 학생에게 한 줄 팁"}',
+    user: `요청: ${m.cat} / ${m.title} / 필요한 도움 ${m.needs.join(', ') || '없음'} / 장소 ${PLACE_NAME[m.place]} / ${when(m.when)}\n후보:\n${ctx}`,
+    demo: () => ({ picks: top.map(t => ({ id: t.h.id, why: `${t.h.skills.filter(s => m.needs.some(n => (NEED2SKILL[n] || n) === s)).join(', ') || '여러 활동'} 경험이 있고, 완료율 ${Math.round(t.h.rate * 100)}%, 요청 장소에서 약 ${t.d}m 거리에 있어요.` })), tip: '시간과 만날 장소를 구체적으로 적으면 수락이 빨라요.' })
+  });
+  const why = Object.fromEntries((out.picks || []).map(p => [p.id, p.why]));
+  box.innerHTML = `<h3 style="margin-top:6px">AI 추천 도우미</h3><div class="rec">${top.map(t => `<div class="h"><span class="av2">${esc(t.h.name[0])}</span><div><b>${esc(t.h.name)}</b> <span class="note">${esc(t.h.dept)}</span><div style="font-size:14px">${esc(why[t.h.id] || '')}</div><div style="margin-top:4px">${trust(t.h)}</div></div><div style="text-align:center"><div class="sc">${t.score}</div><button class="btn y sm" data-pick="${m.id}" data-h="${t.h.id}">요청 보내기</button></div></div>`).join('')}</div>${out.tip ? `<p class="note" style="margin-top:6px">${esc(out.tip)}</p>` : ''}`;
+}
+function advance(m, to, helperId) { m.status = to; if (helperId) m.helper = helperId; m.log = [...(m.log || []), { t: Date.now(), s: to }]; if (to === 'done') { m.hours = Math.round(m.dur / 60 * 10) / 10; const h = helpers.find(x => x.id === m.helper); if (h) { h.hours += m.hours; h.done++; DB.save('helpers', helpers) } } DB.save('matches', matches, to) }
+$('v-match').addEventListener('click', e => {
+  const b = e.target.closest('button,a'); if (!b) return;
+  const m = matches.find(x => x.id === (b.dataset.apply || b.dataset.rec || b.dataset.adv || b.dataset.cert || b.dataset.pick || b.dataset.chatm));
+  if (b.dataset.mf) { mFilt = b.dataset.mf; renderMatch() }
+  if (b.dataset.apply) { if (!user?.hid) return toast('동행 제공 학생으로 로그인해 주세요', 'err'); advance(m, 'matched', user.hid); toast(`${m.by}님과 매칭됐어요. 내 매칭에서 일정을 정해요`); say('매칭됐어요. 내 매칭에서 일정을 정해 주세요.'); renderMatch(); renderHome() }
+  if (b.dataset.rec) showRec(m, b.closest('.mc').querySelector('.recbox'));
+  if (b.dataset.pick) { advance(m, 'matched', b.dataset.h); toast(`${helpers.find(h => h.id === b.dataset.h).name}님에게 요청을 보냈고 매칭됐어요`); renderMatch(); $('mRec').innerHTML = ''; showSeg('mx', 'mx-', 'mine') }
+  if (b.dataset.adv) { advance(m, b.dataset.to); renderMatch(); renderHome(); toast(FLOW.find(f => f[0] === b.dataset.to)[1] + ' 단계로 넘어갔어요') }
+  if (b.dataset.cert) showCert(m);
+  if (b.dataset.chatm) { e.preventDefault(); toast('시연판: 학교 인증 오픈채팅방 링크가 여기에 열려요') }
+});
+function showCert(m) { $('certBox').innerHTML = certHTML(m, helpers.find(h => h.id === m.helper)); $('certDlg').showModal() }
+$('certPrint').onclick = () => print();
+
+/* ================= 지원: RAG 챗봇 · 빠른 신청 ================= */
+const QA = [['시험시간 연장', '시험 2주 전까지'], ['강의자료 사전 제공', '대체자료 포함'], ['학습보조기기 대여', '확대기·노트북 등'], ['속기·수어통역 지원', '수업·특강'], ['이동 지원', '강의실 변경 포함'], ['개인별 교육지원계획 상담', '학기 초 일괄 신청']];
+$('qa').innerHTML = QA.map(([t, s]) => `<button data-apply-type="${t}">${t}<small>${s}</small></button>`).join('');
+const SYS_RAG = `너는 대학 장애학생지원센터의 AI 행정지원 챗봇 "베프 지원봇"이다.
+규칙:
+- 반드시 [검색된 문서] 안의 내용만 근거로 답한다. 문서에 없는 기한, 금액, 연락처는 지어내지 않고 "센터 확인이 필요해요"라고 말한다.
+- "학교 절차" 문서는 예시 규정일 수 있으니 최종 확인은 센터에서 한다고 한 번만 짧게 덧붙인다.
+- 학생의 장애 유형과 필요한 도움에 맞춰 3~4문장으로 쉽게 답하고, 해야 할 일을 순서대로 steps에 넣는다.
+- 신청이 필요한 제도면 apply에 신청 종류를 넣는다. 종류: ${QA.map(q => q[0]).join(', ')} 중 하나, 아니면 null.
+- cite에는 실제로 근거로 쓴 문서 id만 넣는다.
+반드시 JSON 하나만 출력한다. {"answer":"","steps":[""],"apply":null,"cite":["문서 id"]}`;
+const stu = () => `학생: ${user?.name || '익명'}, 이동 프로필 ${prof().label}, 필요한 도움 ${(user?.needs || []).join(', ') || '미등록'}`;
+function docsCtx(docs) { return docs.map(d => `<문서 id="${d.id}" 종류="${d.kind}" 출처="${d.src}">\n${d.title}\n${d.text}\n</문서>`).join('\n') }
+async function askSupport(q) {
+  q = (q || '').trim(); if (!q) return; hush(); addMsg('supChat', 'u', esc(q));
+  const docs = retrieve(q, 3);
+  const { out } = await run({
+    input: q, context: [{ t: `규정 검색 (BM25 · 지식베이스 문서 ${KB.length}건 중 상위 ${docs.length}건)`, html: `<ol style="margin:4px 0 0;padding-left:18px">${docs.map(d => `<li>${esc(d.title)} <span class="note">· ${esc(d.kind)} · 점수 ${d.score}</span></li>`).join('')}</ol>` }, { t: '학생 맥락', d: stu() }],
+    system: SYS_RAG, user: `${stu()}\n\n[검색된 문서]\n${docsCtx(docs)}\n\n질문: ${q}`,
+    demo: () => { const d = docs[0]; if (!d) return { answer: '관련 규정을 찾지 못했어요. 질문을 조금 바꿔 보시거나 센터에 직접 문의해 주세요.', steps: [], apply: null, cite: [] }; const sent = d.text.split(/(?<=다\.)\s*/).slice(0, 3).join(' '); return { answer: `「${d.title}」에 따르면, ` + sent + (d.kind === '학교 절차' ? ' 이 절차는 예시라 최종 확인은 센터에서 해 주세요.' : ''), steps: d.apply ? ['아래 버튼으로 신청서 초안 만들기', '내용 확인 후 센터에 제출', '센터 검토 후 교수님께 협조 요청 발송'] : [], apply: d.apply || null, cite: [d.id] } }
+  });
+  const cites = docs.filter(d => (out.cite || []).includes(d.id));
+  const h = `<div>${esc(out.answer)}</div>${(out.steps || []).filter(Boolean).length ? `<ol style="margin:8px 0 0;padding-left:20px">${out.steps.filter(Boolean).map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}${out.apply ? `<div class="row" style="margin-top:10px"><button class="btn y sm" data-apply-type="${esc(out.apply)}">${esc(out.apply)} 신청서 만들기</button></div>` : ''}
+    <details class="src" open><summary>근거 문서 ${cites.length || docs.length}건</summary><ol>${(cites.length ? cites : docs).map(d => `<li><b>${esc(d.title)}</b> · ${esc(d.src)}</li>`).join('')}</ol></details><div class="meta">${esc(AI.label())}</div>`;
+  addMsg('supChat', 'a', h); say(out.answer);
+}
+$('supForm').onsubmit = e => { e.preventDefault(); askSupport($('supIn').value); $('supIn').value = '' };
+function applyForm(type) {
+  const c = todayTT();
+  addMsg('supChat', 'a', `<b>${esc(type)} 신청</b><form class="f" data-apform="${esc(type)}" style="margin-top:8px">
+    <div class="grid2"><label>과목<select name="course">${c.map(x => `<option>${esc(x.c)} (${esc(x.room)})</option>`).join('')}<option>전체 과목</option></select></label><label>담당 교수<input type="text" name="prof" placeholder="예: 김OO 교수"></label></div>
+    <label>필요한 내용<textarea name="detail" placeholder="예: 기말고사 답안 작성 시간을 1.5배로 늘려 주세요. 손 떨림으로 필기가 느려요."></textarea></label>
+    <button class="btn y sm">AI로 신청서 · 이메일 초안 만들기</button></form>`);
+}
+const SYS_DRAFT = `너는 장애학생지원센터에 낼 편의지원 신청서와 담당 교수에게 보낼 협조 요청 이메일을 쓰는 AI다.
+- [검색된 문서]의 절차에 맞춰 쓴다. 학생이 쓴 내용 외의 진단명이나 사실을 지어내지 않는다.
+- form: 신청서 본문(항목: 신청인, 과목, 신청 편의, 필요 사유, 요청 기간). 정중하고 간결하게.
+- email: 교수에게 보내는 이메일. 존댓말, 6~8문장, 장애 정보는 필요한 만큼만, 센터 확인 후 발송된다는 문장 포함.
+반드시 JSON 하나만 출력한다. {"form":"","email_subject":"","email_body":""}`;
+$('supChat').addEventListener('submit', async e => {
+  const f = e.target.closest('[data-apform]'); if (!f) return; e.preventDefault();
+  const type = f.dataset.apform, fd = Object.fromEntries(new FormData(f)), docs = retrieve(type, 2);
+  f.querySelector('button').disabled = true; f.querySelector('button').textContent = 'AI가 초안을 쓰는 중…';
+  const { out } = await run({
+    input: `${type} 신청 · ${fd.course}`, context: [{ t: '절차 문서 검색', d: docs.map(d => d.title).join(' / ') }, { t: '학생 맥락', d: stu() }], system: SYS_DRAFT,
+    user: `${stu()}\n신청 종류: ${type}\n과목: ${fd.course}\n담당 교수: ${fd.prof || '(미입력)'}\n학생이 쓴 내용: ${fd.detail || '(없음)'}\n\n[검색된 문서]\n${docsCtx(docs)}`,
+    demo: () => ({
+      form: `[편의지원 신청서]\n신청인: ${user?.name || ''} (${user?.email || ''})\n과목: ${fd.course}\n담당 교수: ${fd.prof || ''}\n신청 편의: ${type}\n필요 사유: ${fd.detail || prof().label + ' 학생으로 수업 참여에 편의가 필요함'}\n요청 기간: 이번 학기\n\n위와 같이 편의 제공을 신청합니다.`,
+      email_subject: `[장애학생 편의지원 협조 요청] ${fd.course.split(' (')[0]} · ${type}`,
+      email_body: `${fd.prof || '교수님'}께,\n\n안녕하세요. ${fd.course.split(' (')[0]} 수업을 듣는 ${user?.name || ''}입니다. 장애학생지원센터를 통해 ${type}을(를) 요청드리고자 연락드립니다.\n${fd.detail || ''}\n이 요청은 센터 담당자의 확인을 거쳐 발송되며, 필요하시면 센터에서 관련 안내를 드릴 예정입니다. 바쁘신 중에 살펴봐 주셔서 감사합니다.\n\n${user?.name || ''} 드림`
+    })
+  });
+  f.outerHTML = `<div class="draft" data-type="${esc(type)}" data-course="${esc(fd.course)}" data-prof="${esc(fd.prof)}" data-detail="${esc(fd.detail)}"><label>신청서 초안<textarea class="d-form">${esc(out.form)}</textarea></label><label style="margin-top:8px">교수님께 보낼 이메일 제목<input type="text" class="d-subj" value="${esc(out.email_subject)}"></label><label>이메일 본문<textarea class="d-body">${esc(out.email_body)}</textarea></label><p class="note">고칠 부분을 직접 고친 뒤 제출하세요. 센터 담당자가 검토하고 교수님께 발송해요.</p><button class="btn y sm" data-submit>센터에 제출</button></div>`;
+  say('신청서와 이메일 초안을 만들었어요. 확인하고 제출해 주세요.');
+});
+$('supChat').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.applyType) applyForm(b.dataset.applyType);
+  if (b.hasAttribute('data-submit')) {
+    const d = b.closest('.draft');
+    supports.unshift({ id: uid('s'), student: user?.name || '익명', email: user?.email, type: d.dataset.type, course: d.dataset.course, prof: d.dataset.prof, detail: d.dataset.detail, status: '접수', t: Date.now(), draft: { form: d.querySelector('.d-form').value, subject: d.querySelector('.d-subj').value, body: d.querySelector('.d-body').value } });
+    DB.save('supports', supports, 'new'); d.innerHTML = `<b>제출했어요.</b> 내 신청에서 진행 상황을 볼 수 있어요.`; renderSup(); toast('센터에 제출했어요'); say('센터에 제출했어요.');
+  }
+});
+$('qa').onclick = e => { const b = e.target.closest('[data-apply-type]'); if (b) applyForm(b.dataset.applyType) };
+function renderSup() {
+  const mine = supports.filter(s => s.student === user?.name);
+  $('supMine').innerHTML = mine.map(s => `<div class="mc"><div class="top"><span class="cat">${esc(s.type)}</span><span class="status ${esc(s.status.split(' ')[0])}">${esc(s.status)}</span><span class="note">${ago(s.t)}</span></div><b>${esc(s.course)}</b><div>${esc(s.detail)}</div>${s.reply ? `<div class="card" style="margin-top:6px"><b>센터 답변</b><div>${esc(s.reply)}</div></div>` : ''}</div>`).join('') || '<div class="empty">아직 신청이 없어요. 챗봇이나 빠른 신청으로 시작해 보세요</div>';
+}
+['시험시간 연장 어떻게 신청해요?', '수업 PPT를 미리 받을 수 있나요?', '교수님 말씀이 잘 안 들려요', '도우미 활동하면 봉사시간 인정돼요?'].forEach(c => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = c; b.onclick = () => askSupport(c); $('sx-chat').insertBefore(b, $('supChat')) });
+
+/* ================= 프로필 ================= */
+function renderProfile() {
+  if (!user) { $('pfBox').innerHTML = '<div class="empty">로그인이 필요해요 <button class="btn y sm" id="pfLogin">로그인</button></div>'; $('pfLogin').onclick = openLogin; return }
+  const h = meHelper(), done = matches.filter(m => m.status === 'done' && (m.by === user.name || m.helper === user.hid));
+  const hrs = done.reduce((a, m) => a + (m.hours || 0), 0);
+  $('pfBox').innerHTML = `<div class="pf"><div class="av">${esc(user.name[0])}</div><div><h2 style="margin:0">${esc(user.name)}</h2><div class="note">${esc(user.email)} · ${isHelper(user) ? '동행 제공 학생' : '장애학생'} · ${prof().label}</div><div style="margin-top:6px"><span class="badge">✓ 학교 이메일 인증</span>${h ? ` <span class="badge" style="border-color:var(--ink);color:var(--ink)">매너 ${h.manner.toFixed(1)}</span>` : ''}</div></div></div>
+  <div class="kpi"><div><b>${done.length}</b><span>완료한 동행</span></div><div><b>${isHelper(user) ? (h?.hours ?? hrs) : hrs}</b><span>${isHelper(user) ? '인정 봉사시간' : '함께한 시간'}</span></div><div><b>${isHelper(user) ? done.filter(m => m.cert).length : supports.filter(s => s.student === user.name).length}</b><span>${isHelper(user) ? '발급된 확인서' : '편의지원 신청'}</span></div></div>
+  <div class="grid2"><div class="card"><h3>${isHelper(user) ? '제공 가능한 역량' : '필요한 도움 (접근성 프로필)'}</h3><div class="checks" id="pfNeeds">${(isHelper(user) ? SKILLS : NEEDS).map(n => `<label><input type="checkbox" value="${n}" ${(isHelper(user) ? (h?.skills || user.skills) : user.needs || []).includes(n) ? 'checked' : ''}>${n}</label>`).join('')}</div>
+  ${isHelper(user) ? '' : `<label style="margin-top:10px">SOS 보호자 연락처<input type="text" id="pfGuard" value="${esc(user.guardian || '')}" placeholder="예: 010-0000-0000"></label>`}
+  <button class="btn sm" id="pfSave" style="margin-top:10px">저장</button></div>
+  <div class="card"><h3>${isHelper(user) ? '활동 이력과 확인서' : '동행 이력'}</h3>${done.map(m => `<div style="display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0"><div style="flex:1"><b>${esc(m.title)}</b><div class="note">${fmtDate(m.when)} · ${m.hours || 0}시간</div></div>${m.cert ? `<button class="btn alt sm" data-cert="${m.id}">확인서</button>` : '<span class="note">발급 대기</span>'}</div>`).join('') || '<p class="note">아직 완료한 활동이 없어요</p>'}</div></div>
+  <div class="row" style="margin-top:16px"><button class="btn alt" id="pfSet">AI 설정</button><button class="btn alt" id="pfOut">로그아웃</button></div>`;
+  $('pfSave').onclick = () => { const v = [...$('pfNeeds').querySelectorAll('input:checked')].map(i => i.value); if (isHelper(user)) { user.skills = v; if (h) { h.skills = v; DB.save('helpers', helpers) } } else { user.needs = v; user.guardian = $('pfGuard').value } setUser(user); toast('저장했어요') };
+  $('pfOut').onclick = () => { localStorage.removeItem('bef.user'); user = null; syncHeader(); renderAll(); openLogin() };
+  $('pfSet').onclick = openSettings;
+  $('pfBox').querySelectorAll('[data-cert]').forEach(b => b.onclick = () => showCert(matches.find(m => m.id === b.dataset.cert)));
+}
+
+/* ================= SOS ================= */
+let sosT = null, sosLeft = 5, sosLL = null, sosWhere = '';
+$('sosBtn').onclick = () => {
+  hush(); sosLeft = 5; $('sosCount').textContent = sosLeft; $('sosMsg').textContent = '초 뒤 현재 위치를 보내요'; $('sosNow').disabled = false; $('sosCancel').textContent = '취소';
+  sosLL = GPS || startLL(); const near = PLACES.filter(p => p.ll).sort((a, b) => dist(a.ll, sosLL || a.ll) - dist(b.ll, sosLL || b.ll))[0];
+  sosWhere = GPS ? `GPS ${GPS.map(v => v.toFixed(5)).join(', ')} (${near?.name || ''} 근처)` : `${PL[$('startSel').value]?.name || '신공학관'} 부근 (지도 출발점 기준)`;
+  $('sosWhere').textContent = sosWhere;
+  const nearH = helpers.filter(h => h.verified).map(h => ({ h, d: PL[h.near]?.ll && sosLL ? Math.round(dist(PL[h.near].ll, sosLL)) : 999 })).sort((a, b) => a.d - b.d).slice(0, 2);
+  $('sosTo').innerHTML = [['보호자', user?.guardian || '등록된 연락처'], ['장애학생지원센터', '관리자 화면 실시간 알림'], ...nearH.map(x => [`근처 도우미 ${x.h.name}`, `약 ${x.d}m`])].map(([a, b]) => `<div><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join('');
+  $('sosDlg').showModal(); say('긴급 호출. 5초 뒤 위치를 보내요. 취소하려면 취소를 누르세요.');
+  if (navigator.geolocation) navigator.geolocation.getCurrentPosition(p => { const ll = [p.coords.latitude, p.coords.longitude]; if (dist(ll, [37.558, 126.999]) < 1500) { sosLL = ll; $('sosWhere').textContent = sosWhere = `GPS ${ll.map(v => v.toFixed(5)).join(', ')}` } }, () => { }, { enableHighAccuracy: true, timeout: 4000 });
+  clearInterval(sosT); sosT = setInterval(() => { sosLeft--; $('sosCount').textContent = sosLeft; if (sosLeft <= 0) sendSOS() }, 1000);
+};
+function sendSOS() {
+  clearInterval(sosT); if ($('sosNow').disabled) return; $('sosNow').disabled = true;
+  const a = { id: uid('sos'), t: Date.now(), who: user?.name || '익명', type: prof().label, ll: sosLL, where: sosWhere, guardian: user?.guardian || '', status: 'active' };
+  sos.unshift(a); DB.save('sos', sos, 'sos'); emit('sos', a); map.sos = sos; map.draw();
+  $('sosCount').textContent = '✓'; $('sosMsg').textContent = '보호자, 장애학생지원센터, 근처 도우미에게 위치를 보냈어요. 도움이 오고 있어요.'; $('sosCancel').textContent = '닫기';
+  say('위치를 보냈어요. 도움이 오고 있어요. 생명이 위급하면 119 전화를 누르세요.');
+}
+$('sosNow').onclick = sendSOS;
+$('sosCancel').onclick = () => { clearInterval(sosT); $('sosDlg').close(); if (!$('sosNow').disabled) say('긴급 호출을 취소했어요.') };
+$('sosDlg').addEventListener('close', () => clearInterval(sosT));
+
+/* ================= 설정, 단축키, 실시간 반영 ================= */
+function openSettings() { $('prov').value = S.prov; $('base').value = S.base; $('model').value = S.model; $('apikey').value = S.key; $('dlg').showModal() }
+$('aiStat').onclick = openSettings; $('aiStat').style.cursor = 'pointer';
+$('dlg').onclose = () => { if ($('dlg').returnValue !== 'save') return; saveSettings({ prov: $('prov').value, base: $('base').value || 'https://api.openai.com/v1', model: $('model').value.trim(), key: $('apikey').value.trim() }); syncHeader() };
+$('resetData').onclick = () => { if (confirm('시연 데이터(매칭, 제보, 신청, SOS)를 처음 상태로 되돌릴까요?')) { DB.reset(); reload(); renderAll(); toast('시연 데이터를 초기화했어요') } };
+addEventListener('keydown', e => {
+  if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
+  const i = '12345'.indexOf(e.key); if (i >= 0) return tab(VIEWS[i]);
+  if (e.code === 'Space' && $('v-map').classList.contains('on') && e.target.tagName !== 'BUTTON') { e.preventDefault(); micToggle() }
+  else if ((e.key === 'c' || e.key === 'C') && !$('mt-eye').hidden) $('snap').click();
+  else if (e.key === 'n' || e.key === 'N') goStep(stepIdx + 1);
+  else if (e.key === 'r' || e.key === 'R') say(voice.last);
+  else if (e.key === 'Escape') hush();
+});
+onBus(ev => {
+  if (ev.type === 'ai') syncHeader();
+  if (ev.type === 'aistat') { AI.stats = ev.data; syncHeader() }
+  if ((ev.type === 'db' || ev.type === 'storage') && !ev.local) { reload(); map.reports = reports; map.sos = sos; renderAll() }
+});
+function renderAll() { syncHeader(); renderHome(); renderReps(); fillForm(); renderMatch(); renderSup(); renderProfile(); map.reports = reports; map.sos = sos; map.draw() }
+
+renderAll();
+const h0 = location.hash.slice(1); if (VIEWS.includes(h0)) tab(h0);
+if (!user) openLogin();
+addMsg('chat', 'a', `<div>어디로 갈까요? 건물 이름을 누르거나 말로 물어보세요. 프로필에 맞춰 계단과 고장 난 엘리베이터를 피해 경로를 계산해요.</div><div class="meta">스페이스 바: 마이크 · N: 다음 안내 · R: 다시 듣기</div>`);
+addMsg('supChat', 'a', `<div>안녕하세요, 베프 지원봇이에요. 시험 편의, 강의자료, 보조기기, 속기·수어통역, 이동 지원을 물어보세요. 규정을 찾아 답하고 신청서와 교수님께 보낼 이메일 초안까지 만들어 드려요.</div>`);
+AI.init().then(syncHeader);
+initMap().then(() => { if (ROUTE) map.draw() });
+loadFac();

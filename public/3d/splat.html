@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>베프캠퍼스 실내 3D (Gaussian Splatting)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<style>
+html,body{margin:0;height:100%;background:#0b0b0b;color:#f4f4f4;font:15px/1.5 Pretendard,system-ui,sans-serif;overflow:hidden}
+#stage{position:absolute;inset:0}
+.ui{position:absolute;left:14px;top:14px;max-width:360px;background:#111d;border:2px solid #ffd400;border-radius:16px;padding:14px 16px;display:grid;gap:10px;backdrop-filter:blur(6px)}
+.ui h1{margin:0;font-size:18px;color:#ffd400}
+.ui p{margin:0;font-size:13px;color:#ccc}
+button,label.b{border:2px solid #ffd400;background:#ffd400;color:#111;font-weight:800;border-radius:10px;padding:8px 12px;cursor:pointer;min-height:44px;font:inherit;font-weight:800;display:inline-flex;align-items:center}
+button.alt,label.b{background:transparent;color:#ffd400}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.acc{position:absolute;right:14px;top:14px;width:300px;background:#111d;border:2px solid #fff;border-radius:16px;padding:14px 16px;font-size:14px}
+.acc h2{margin:0 0 8px;font-size:16px}
+#accList>div{display:flex;justify-content:space-between;border-bottom:1px solid #333;padding:5px 0;gap:8px}
+.acc b{color:#ffd400}
+#msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;color:#bbb;max-width:420px;padding:20px}
+.drop{outline:4px dashed #ffd400;outline-offset:-12px}
+@media(max-width:720px){.acc{display:none}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","@mkkellogg/gaussian-splats-3d":"https://cdn.jsdelivr.net/npm/@mkkellogg/gaussian-splats-3d@0.4.7/build/gaussian-splats-3d.module.js"}}</script>
+</head>
+<body>
+<div id="stage" aria-label="3D Gaussian Splatting 장면"></div>
+<div id="msg">실내를 영상으로 촬영해 nerfstudio splatfacto로 만든 장면 파일(.ply · .splat · .ksplat)을 끌어 놓거나 고르세요.<br><br>촬영본이 없으면 공개 샘플 장면(약 32MB)으로 렌더링을 확인할 수 있어요.</div>
+<div class="ui">
+  <h1>실내 3D 공간 미리보기</h1>
+  <p id="place">건물: 선택 안 함</p>
+  <div class="row">
+    <label class="b">장면 파일 열기<input type="file" id="file" accept=".ply,.splat,.ksplat" class="sr"></label>
+    <button id="sample">공개 샘플 불러오기</button>
+  </div>
+  <p>드래그로 돌리고, 휠로 확대, 오른쪽 드래그로 이동해요. 파일은 이 브라우저 안에서만 열리고 서버로 보내지 않아요.</p>
+</div>
+<aside class="acc" aria-label="접근성 정보">
+  <h2>accessibility_features.json</h2>
+  <div id="accList"></div>
+  <p style="color:#aaa;font-size:12px;margin:8px 0 0">장면과 함께 저장하는 접근성 메타데이터 예시예요. 실제 값은 촬영 후 현장 측정으로 채워요.</p>
+</aside>
+<script type="module">
+import * as GS from '@mkkellogg/gaussian-splats-3d';
+const q = new URLSearchParams(location.search), place = q.get('place') || '';
+document.getElementById('place').textContent = '건물: ' + (place || '선택 안 함');
+const ACC = { building: place || '신공학관', entrance: '주출입구 자동문, 단차 없음', corridor_min_width_cm: 180, elevator: '로비 왼쪽 2대 (휠체어 탑승 가능)', ramp_slope: '1/12 이하', accessible_toilet: '1층, 3층', braille_block: '주출입구~엘리베이터', turning_space: '엘리베이터 앞 150cm 이상', measured: '예시 값 (현장 측정 전)' };
+document.getElementById('accList').innerHTML = Object.entries(ACC).map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
+let viewer = null;
+async function show(src, format) {
+  const msg = document.getElementById('msg'); msg.textContent = '장면을 불러오는 중이에요…'; msg.hidden = false;
+  try {
+    if (viewer) { await viewer.dispose(); document.getElementById('stage').innerHTML = '' }
+    viewer = new GS.Viewer({ rootElement: document.getElementById('stage'), cameraUp: [0, -1, -.17], initialCameraPosition: [-3, -.1, -3.75], initialCameraLookAt: [0, 0, 0], sharedMemoryForWorkers: false, gpuAcceleratedSort: false });
+    await viewer.addSplatScene(src, { format, showLoadingUI: true, progressiveLoad: true, splatAlphaRemovalThreshold: 5 });
+    viewer.start(); msg.hidden = true;
+  } catch (e) { msg.textContent = '장면을 열지 못했어요: ' + (e.message || e) }
+}
+const fmt = n => n.endsWith('.ply') ? GS.SceneFormat.Ply : n.endsWith('.ksplat') ? GS.SceneFormat.KSplat : GS.SceneFormat.Splat;
+document.getElementById('file').onchange = e => { const f = e.target.files[0]; if (f) show(URL.createObjectURL(f), fmt(f.name.toLowerCase())) };
+document.getElementById('sample').onclick = () => show('https://huggingface.co/cakewalk/splat-data/resolve/main/train.splat', GS.SceneFormat.Splat);
+addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drop') });
+addEventListener('dragleave', () => document.body.classList.remove('drop'));
+addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('drop'); const f = e.dataTransfer.files[0]; if (f) show(URL.createObjectURL(f), fmt(f.name.toLowerCase())) });
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "bef-campus",
+  "private": true,
+  "version": "1.0.0",
+  "description": "베프캠퍼스: 장애학생의 대학생활 참여 확대를 위한 AI 기반 배리어프리 캠퍼스",
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "test": "node tests/smoke.mjs"
+  },
+  "engines": { "node": ">=20.6" }
+}

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>베프캠퍼스 · 장애학생지원센터 관리자</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="/css/app.css">
+<style>
+.shell{grid-template-columns:220px minmax(0,1fr)}
+@media(max-width:760px){.shell{grid-template-columns:minmax(0,1fr)}}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:16px}
+@media(max-width:980px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpis div{border:2px solid var(--ink);border-radius:18px;padding:14px 16px}
+.kpis b{display:block;font-size:34px;line-height:1.05;letter-spacing:-.02em}
+.kpis span{font-size:14px;color:var(--mute);font-weight:600}
+.kpis small{display:block;font-size:12px;color:var(--mute)}
+table.t{width:100%;border-collapse:collapse;font-size:15px}
+table.t th{text-align:left;font-size:13px;color:var(--mute);border-bottom:2px solid var(--ink);padding:8px 10px;white-space:nowrap}
+table.t td{border-bottom:1px solid var(--line);padding:10px;vertical-align:top}
+.wrapt{overflow:auto;border:2px solid var(--ink);border-radius:18px}
+.sosbar{background:var(--red);color:#fff;border-radius:18px;padding:14px 18px;margin-bottom:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-weight:700;animation:blink 1.2s infinite}
+@keyframes blink{50%{box-shadow:0 0 0 8px #c4161c44}}
+.bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--red)}
+.report{background:#fff;color:#111;border:2px solid #111;border-radius:16px;padding:28px}
+.report h2{border-bottom:2px solid #111;padding-bottom:6px;margin-top:18px}
+nav.side{grid-template-columns:none}
+@media(max-width:760px){nav.side{grid-template-columns:repeat(5,1fr)}}
+</style>
+</head>
+<body>
+<header class="top" style="background:#111;color:#fff"><div class="hin">
+  <a class="logo" href="/admin.html" style="color:#fff"><span class="mk" style="background:var(--y);color:#111" aria-hidden="true">BF</span><span>베프캠퍼스 관리자<small>동국대학교 장애학생지원센터 (시연)</small></span></a>
+  <div class="sp"></div>
+  <span class="st" id="aiStat" style="background:var(--y);color:#111">AI 확인 중</span>
+  <a class="pill" href="/" style="text-decoration:none;display:inline-flex;align-items:center;border-color:#fff;color:#fff">학생 앱 열기</a>
+</div></header>
+<div class="shell">
+<nav class="side" role="tablist" aria-label="관리 메뉴">
+  <button role="tab" data-v="dash" aria-selected="true">대시보드</button>
+  <button role="tab" data-v="match" aria-selected="false">매칭 관리</button>
+  <button role="tab" data-v="sup" aria-selected="false">편의지원 검토</button>
+  <button role="tab" data-v="cert" aria-selected="false">봉사·활동 확인서</button>
+  <button role="tab" data-v="rep" aria-selected="false">AI 행정지원 리포트</button>
+</nav>
+<main id="main">
+  <div id="sosBox"></div>
+  <section class="view on" id="v-dash"><h1>오늘의 캠퍼스</h1>
+    <div class="kpis" id="kpis"></div>
+    <div class="grid2" style="grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)">
+      <div class="panel"><h2>반복 제보가 몰린 건물 <span>제보 수 + 공감으로 색칠</span></h2><div class="mapbox"><svg id="map" role="img" aria-label="캠퍼스 제보 분포 지도"></svg><div class="zm"><button id="zIn" aria-label="확대">+</button><button id="zOut" aria-label="축소">−</button><button id="zFit" style="font-size:13px">전체</button></div></div></div>
+      <div><h2>시설 개선 우선순위</h2><div class="list" id="hot" style="margin-top:0"></div></div>
+    </div>
+    <h2 style="margin-top:20px">미해결 제보</h2><div class="wrapt"><table class="t" id="repT"></table></div>
+  </section>
+  <section class="view" id="v-match"><h1>매칭 관리</h1><p class="lead">동행 활동의 접수, 매칭 대기, 일정 조율, 진행, 종료 상태를 관리해요. 도우미가 없는 요청은 AI 추천으로 바로 배정할 수 있어요.</p>
+    <div class="kpis" id="mk"></div><div class="row" id="mf" style="margin-bottom:10px"></div><div class="wrapt"><table class="t" id="mT"></table></div></section>
+  <section class="view" id="v-sup"><h1>편의지원 신청 검토</h1><p class="lead">학생이 AI로 만든 신청서와 교수 협조 이메일 초안을 확인하고 고친 뒤 승인·발송해요. AI 자동화와 사람 검수를 함께 써요.</p><div class="list" id="supL"></div></section>
+  <section class="view" id="v-cert"><h1>봉사·활동 확인서</h1><p class="lead">매칭 완료 기록과 학교 인증 정보로 활동확인서를 만들어요. 봉사시간, 비교과 이력, 사회봉사 학점 연계 자료로 쓸 수 있어요.</p>
+    <div class="kpis" id="ck"></div><div class="wrapt"><table class="t" id="cT"></table></div></section>
+  <section class="view" id="v-rep"><h1>AI 행정지원 리포트</h1><p class="lead">제보, 공감, 도움 요청, 매칭, 편의지원 신청을 모아 학교 제출용 월간 보고서와 시설팀 전달 문구를 만들어요.</p>
+    <div class="row"><button class="btn y" id="genRep">AI 월간 리포트 만들기</button><button class="btn alt" id="printRep" disabled>인쇄 · PDF 저장</button></div>
+    <div id="repOut" style="margin-top:16px"></div></section>
+</main>
+</div>
+<aside class="ai" style="max-width:1440px;margin:0 auto 20px;padding:0 20px;position:static;max-height:none"><div class="panel"><h2>AI가 지금 하는 일 <span id="pModel"></span></h2><div class="pipe" id="pipe"><p class="note" style="margin:0">추천 배정, 초안 다듬기, 리포트 생성 과정이 여기에 보여요.</p></div></div></aside>
+<dialog id="certDlg" class="wide"><div class="dbody"><div id="certBox"></div><div class="row"><button class="btn" onclick="print()">인쇄 · PDF 저장</button><button class="btn alt" onclick="this.closest('dialog').close()">닫기</button></div></div></dialog>
+<div class="sr" aria-live="assertive" id="sayLive"></div>
+<script type="module" src="/js/admin.js"></script>
+</body>
+</html>

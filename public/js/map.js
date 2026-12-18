@@ -1,0 +1,166 @@
+/* 무장애 캠퍼스 지도: 오픈스트리트맵 보행망 위에서 장애 유형별 비용으로 경로를 계산한다.
+   데이터 순서: /api/campus(실시간 OSM) → 저장본 → 팀 디오라마 OSM 추출본(public/data/campus-fallback.json) */
+import { esc, store, OFFICIAL } from './core.js';
+
+export const PLACES = OFFICIAL.map(([no, id, name, amen]) => ({ no, id, name, amen }));
+export const PL = Object.fromEntries(PLACES.map(p => [p.id, p]));
+export let OSM = null, G = null;
+
+const norm = s => String(s || '').replace(/동국대학교|동국대|\s|\(.*?\)|[.·]/g, '');
+function matchOfficial(p, b) {
+  const raw = String(b.name || '').replace(/동국대학교|동국대|\s/g, ''), n = norm(b.name); if (!n) return false;
+  const core = p.name.replace(/[A-Z0-9]+$/, ''), suf = p.name.slice(core.length);
+  if (!n.includes(core) && !(core.includes(n) && n.length >= 2)) return false;
+  if (suf) { const m = raw.match(/\(([A-Z])\)|([A-Z])$/); if (m) return (m[1] || m[2]) === suf; return suf === 'P' || suf === 'A' }
+  return true;
+}
+const M = { kx: 111320 * Math.cos(37.558 * Math.PI / 180), ky: 110540 };
+export const xy = (lat, lon) => [(lon - 126.99) * M.kx, (37.565 - lat) * M.ky];
+export const dist = (a, b) => Math.hypot((a[0] - b[0]) * M.ky, (a[1] - b[1]) * M.kx);
+const centroid = c => { let a = 0, b = 0; c.forEach(p => { a += p[0]; b += p[1] }); return [a / c.length, b / c.length] };
+
+export let source = '';
+export async function loadCampus() {
+  let j = null;
+  try { const r = await fetch('/api/campus'); if (r.ok) j = await r.json(); if (j?.buildings?.length) { store.set('osm', j); source = '오픈스트리트맵 실시간' } else j = null } catch (e) { }
+  if (!j) { j = store.get('osm', null); if (j) source = '저장된 오픈스트리트맵' }
+  if (!j) { try { j = await (await fetch('/data/campus-fallback.json')).json(); source = '팀 디오라마 OSM 추출본(오프라인)' } catch (e) { } }
+  if (!j?.buildings?.length) return false;
+  OSM = j;
+  for (const p of PLACES) {
+    const bs = OSM.buildings.filter(b => matchOfficial(p, b));
+    if (bs.length) { p.bid = bs.map(b => b.id); p.ll = centroid(bs.flatMap(b => b.c)) }
+    else { const g = OSM.points.find(x => x.name && norm(x.name).includes(norm(p.name))); if (g) p.ll = [g.lat, g.lon] }
+    if (p.ll) {
+      const near = OSM.points.filter(x => dist([x.lat, x.lon], p.ll) < 60), ent = OSM.points.filter(x => x.k === 'entrance' && p.bid?.includes(x.b));
+      p.osm = [ent.length && `지도상 출입구 ${ent.length}곳${ent.some(e => e.wc === 'yes') ? `(휠체어 가능 ${ent.filter(e => e.wc === 'yes').length})` : ''}`, near.filter(x => x.k === 'elevator').length && `근처 엘리베이터 ${near.filter(x => x.k === 'elevator').length}곳`].filter(Boolean).join(', ');
+    }
+  }
+  /* 정문, 후문 같은 지점은 이름이 다르게 들어온다 */
+  const alias = { gate: /정문|중문/, back: /후문/ };
+  for (const [id, re] of Object.entries(alias)) if (!PL[id].ll) { const g = OSM.points.find(x => re.test(x.name || '')); if (g) PL[id].ll = [g.lat, g.lon] }
+  buildGraph();
+  return true;
+}
+function buildGraph() {
+  const adj = new Map(), add = (a, b, e) => { if (!adj.has(a)) adj.set(a, []); adj.get(a).push({ to: b, ...e }) };
+  for (const w of OSM.ways) { if (w.k === 'campus') continue; for (let i = 1; i < w.n.length; i++) { const a = w.n[i - 1], b = w.n[i], pa = OSM.pts[a], pb = OSM.pts[b]; if (!pa || !pb) continue; const d = dist(pa, pb); add(a, b, { d, k: w.k, w }); add(b, a, { d, k: w.k, w }) } }
+  G = { adj, ids: [...adj.keys()] };
+}
+function nearestNode(ll, avoidRoad) { let best = null, bd = 1e9; for (const id of G.ids) { const p = OSM.pts[id]; const d = dist(p, ll) * (avoidRoad && G.adj.get(id).every(e => e.k === 'road') ? 1.6 : 1); if (d < bd) { bd = d; best = id } } return { id: best, d: bd } }
+const COST = { short: { foot: 1, indoor: 1, road: 1, steps: 1 }, safe: { foot: 1, indoor: 1, road: 2.5, steps: 3 }, wheel: { foot: 1, indoor: 1, road: 1.4, steps: Infinity } };
+export const MODE_LABEL = { short: '최단 거리', safe: '차도·계단 피하기', wheel: '계단 없는 길' };
+function dijkstra(src, targets, mode, blocked) {
+  const C = COST[mode], dd = new Map([[src, 0]]), prev = new Map(), H = [[0, src]], tset = new Set(targets);
+  const push = x => { H.push(x); let i = H.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (H[p][0] <= H[i][0]) break;[H[p], H[i]] = [H[i], H[p]]; i = p } };
+  const pop = () => { const t = H[0], l = H.pop(); if (H.length) { H[0] = l; let i = 0; for (; ;) { let a = 2 * i + 1, b = a + 1, m = i; if (a < H.length && H[a][0] < H[m][0]) m = a; if (b < H.length && H[b][0] < H[m][0]) m = b; if (m === i) break;[H[m], H[i]] = [H[i], H[m]]; i = m } } return t };
+  while (H.length) {
+    const [c, u] = pop(); if (c > (dd.get(u) ?? 1e18)) continue;
+    if (tset.has(u)) { const path = [u]; let x = u; while (prev.has(x)) { const e = prev.get(x); path.push(e.from); x = e.from } path.reverse(); return { path, edges: path.slice(1).map(id => prev.get(id)) } }
+    for (const e of G.adj.get(u) || []) {
+      const k = e.k === 'steps' && e.w.wc !== 'yes' ? 'steps' : e.k; let w = C[k]; if (!isFinite(w)) continue;
+      /* 열린 제보 근처(통행 불가)는 피한다 */
+      if (blocked.length) { const p = OSM.pts[e.to]; for (const b of blocked) if (dist(p, b.ll) < b.r) w *= b.mult }
+      const nc = c + e.d * w; if (nc < (dd.get(e.to) ?? 1e18)) { dd.set(e.to, nc); prev.set(e.to, { from: u, ...e }); push([nc, e.to]) }
+    }
+  }
+  return null;
+}
+const bearing = (a, b) => Math.atan2((b[1] - a[1]) * M.kx, (b[0] - a[0]) * M.ky) * 180 / Math.PI;
+function clockDir(delta) { delta = ((delta % 360) + 540) % 360 - 180; if (Math.abs(delta) < 25) return '직진'; const h = Math.round(((delta + 360) % 360) / 30) || 12; return delta > 0 ? `오른쪽 ${h}시 방향으로` : `왼쪽 ${h}시 방향으로` }
+function plainDir(delta) { delta = ((delta % 360) + 540) % 360 - 180; if (Math.abs(delta) < 25) return '직진'; if (Math.abs(delta) > 150) return '뒤로 돌아'; return (Math.abs(delta) < 60 ? '살짝 ' : '') + (delta > 0 ? '오른쪽으로' : '왼쪽으로') }
+function makeSteps(r, endLL, dest, clock) {
+  const segs = [];
+  for (const e of r.edges) { const a = OSM.pts[e.from], b = OSM.pts[e.to]; const br = bearing(a, b), k = e.k === 'indoor' ? 'foot' : e.k; const L = segs[segs.length - 1]; if (L && L.k === k && Math.abs(((br - L.br) % 360 + 540) % 360 - 180) < 30) { L.d += e.d; L.br = br; L.to = b } else segs.push({ k, d: e.d, br, br0: br, from: a, to: b }) }
+  const merged = []; for (const s of segs) { const L = merged[merged.length - 1]; if (L && s.d < 6 && s.k === L.k) { L.d += s.d; L.br = s.br; continue } merged.push(s) }
+  const dirf = clock ? clockDir : plainDir, out = [];
+  merged.forEach((s, i) => {
+    const m = Math.max(1, Math.round(s.d / 5) * 5); const turn = i === 0 ? '출발해서' : dirf(s.br0 - merged[i - 1].br);
+    let t = `${turn} ${m}m 이동`; if (s.k === 'steps') t = `${turn} 계단 구간 ${m}m. 난간을 잡고 천천히 가세요`; else if (s.k === 'road') t = `${turn} 차도 구간 ${m}m. 차량에 주의하세요`;
+    out.push({ t, k: s.k, d: s.d, at: s.from })
+  });
+  const last = Math.round(dist(OSM.pts[r.path[r.path.length - 1]], endLL));
+  out.push({ t: `${dest.name}${last > 8 ? ` 출입구까지 약 ${last}m 남았어요` : ' 출입구에 도착했어요'}`, k: 'end', d: last, at: endLL });
+  return out;
+}
+/* opts: {start:[lat,lon], mode, speed, clock, reports} */
+export function routeTo(dest, o) {
+  if (!OSM || !G || !dest?.ll || !o.start) return null;
+  const mode = o.mode;
+  const blocked = (o.reports || []).filter(r => r.open && r.sev >= 3 && PL[r.place]?.ll && r.place !== dest.id).map(r => ({ ll: PL[r.place].ll, r: 35, mult: mode === 'short' ? 1 : 4 }));
+  const ents = OSM.points.filter(p => p.k === 'entrance' && dest.bid && dest.bid.includes(p.b));
+  const cands = (mode === 'wheel' && ents.some(e => e.wc === 'yes') ? ents.filter(e => e.wc === 'yes') : ents).map(e => [e.lat, e.lon]);
+  if (!cands.length) cands.push(dest.ll);
+  const tn = cands.map(c => ({ c, n: nearestNode(c, mode === 'safe') })), sn = nearestNode(o.start, mode === 'safe');
+  let r = dijkstra(sn.id, tn.map(t => t.n.id), mode, blocked), partial = false;
+  /* 출입구까지 이어지는 길이 없으면(지도에 경사로·실내 연결이 빠진 경우) 건물 가까이 갈 수 있는 지점까지 안내한다 */
+  if (!r) {
+    const goal = id => Math.min(dist(OSM.pts[id], dest.ll), ...cands.map(c => dist(OSM.pts[id], c)));
+    const near = G.ids.map(id => [id, goal(id)]).filter(x => x[1] < 120).sort((a, b) => a[1] - b[1]).slice(0, 60);
+    for (const [id] of near) { r = dijkstra(sn.id, [id], mode, blocked); if (r) break }
+    partial = !!r;
+  }
+  if (!r) return { fail: true, mode, dest };
+  const endNode = r.path[r.path.length - 1];
+  const end = partial ? cands.slice().sort((a, b) => dist(a, OSM.pts[endNode]) - dist(b, OSM.pts[endNode]))[0] : tn.find(t => t.n.id === endNode).c;
+  const steps = makeSteps(r, end, dest, o.clock), total = steps.reduce((a, b) => a + b.d, 0) + sn.d;
+  if (partial) steps[steps.length - 1].t = `${dest.name} 앞 약 ${Math.round(steps[steps.length - 1].d)}m 지점까지 계단 없이 왔어요. 지도에 남은 구간의 경사로 정보가 없으니 동행 도우미나 3D 미리보기로 입구를 확인하세요`;
+  return { dest, mode, partial, path: r.path, start: o.start, end, steps, total, min: Math.max(1, Math.round(total / (o.speed || 1) / 60)), nSteps: steps.filter(x => x.k === 'steps').length, nRoad: steps.filter(x => x.k === 'road').length };
+}
+export function routeSummary(R) { if (!R) return ''; if (R.fail) return `${MODE_LABEL[R.mode]} 조건으로는 이어지는 길을 지도에서 찾지 못했어요`; return `${R.dest.name}${R.partial ? ' 근처' : ''}까지 약 ${Math.round(R.total)}m, ${R.min}분 (${MODE_LABEL[R.mode]}). 계단 ${R.nSteps}곳, 차도 ${R.nRoad}곳${R.partial ? '. 마지막 구간은 지도에 연결 정보가 없어요' : ''}` }
+
+/* ---------- 그리기 (지도마다 하나씩) ---------- */
+const SEVC = ['', '#0047c8', '#e08a00', '#c4161c'];
+export function createMap(svg, opts = {}) {
+  const m = { VB: null, FULL: null, dest: null, route: null, stepAt: null, me: null, layers: { steps: true, elevator: true, entrance: true, reports: true, sos: true }, reports: [], sos: [], heat: null, onPick: null };
+  m.fit = () => {
+    if (OSM) {
+      const xs = [], ys = []; PLACES.filter(p => p.ll && p.no < 38).forEach(p => { const [x, y] = xy(...p.ll); xs.push(x); ys.push(y) });
+      let x0 = Math.min(...xs) - 50, x1 = Math.max(...xs) + 50, y0 = Math.min(...ys) - 50, y1 = Math.max(...ys) + 50; const r = (svg.clientHeight / svg.clientWidth) || .7; let w = x1 - x0, h = y1 - y0; if (h / w > r) w = h / r; else h = w * r; m.FULL = [(x0 + x1 - w) / 2, (y0 + y1 - h) / 2, w, h]
+    } else m.FULL = [0, 0, 400, 260];
+    m.VB = [...m.FULL]; m.draw();
+  };
+  m.focus = (ll, scale = .5) => { if (!ll || !m.VB) return; const w = m.FULL[2] * scale, h = w * m.VB[3] / m.VB[2]; const [x, y] = xy(...ll); m.VB = [x - w / 2, y - h / 2, w, h]; m.draw() };
+  m.fitRoute = R => { const pts = [R.start, R.end, ...R.path.map(id => OSM.pts[id])].map(p => xy(...p)); const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]); const x0 = Math.min(...xs) - 40, x1 = Math.max(...xs) + 40, y0 = Math.min(...ys) - 40, y1 = Math.max(...ys) + 40; const r = svg.clientHeight / svg.clientWidth || .7; let w = x1 - x0, h = y1 - y0; if (h / w > r) w = h / r; else h = w * r; m.VB = [(x0 + x1 - w) / 2, (y0 + y1 - h) / 2, w, h]; m.draw() };
+  m.draw = () => {
+    if (!m.VB) return; svg.setAttribute('viewBox', m.VB.join(' '));
+    if (!OSM) { svg.innerHTML = `<text x="200" y="130" text-anchor="middle" font-size="14" fill="currentColor">지도 데이터를 불러오는 중이에요</text>`; return }
+    const fs = m.VB[2] / 55, sw = m.VB[2] / 420, pp = c => c.map(p => xy(p[0], p[1]).map(v => v.toFixed(1)).join(',')).join(' ');
+    let s = '';
+    for (const w of OSM.ways.filter(w => w.k === 'campus')) s += `<polygon points="${pp(w.n.map(id => OSM.pts[id]).filter(Boolean))}" class="m-campus"/>`;
+    const st = { road: `stroke:var(--m-road);stroke-width:${sw * 7}`, foot: `stroke:var(--m-foot);stroke-width:${sw * 3.5}`, indoor: `stroke:var(--m-foot);stroke-width:${sw * 2.5};stroke-dasharray:${sw * 4} ${sw * 3}`, steps: `stroke:#c4161c;stroke-width:${sw * 4};stroke-dasharray:${sw * 2} ${sw * 1.5}` };
+    for (const k of ['road', 'foot', 'indoor', 'steps']) { if (k === 'steps' && !m.layers.steps) continue; for (const w of OSM.ways.filter(w => w.k === k)) s += `<polyline points="${pp(w.n.map(id => OSM.pts[id]).filter(Boolean))}" style="fill:none;${st[k]};stroke-linecap:round;stroke-linejoin:round"/>` }
+    const sel = new Set(m.dest?.bid || []), camp = new Set(PLACES.flatMap(p => p.bid || []));
+    const heatMax = m.heat ? Math.max(1, ...Object.values(m.heat)) : 0;
+    const heatOf = b => { if (!m.heat) return 0; const p = PLACES.find(p => p.bid?.includes(b.id)); return p ? (m.heat[p.id] || 0) / heatMax : 0 };
+    for (const b of OSM.buildings) {
+      const on = sel.has(b.id), h = heatOf(b);
+      const fill = on ? '#ffd400' : h ? `rgba(196,22,28,${.18 + h * .62})` : camp.has(b.id) ? 'var(--m-bld)' : 'var(--m-bld2)';
+      s += `<polygon points="${pp(b.c)}" style="fill:${fill};stroke:${on ? '#111' : 'var(--m-edge)'};stroke-width:${sw * (on ? 3 : 1)}"><title>${esc(b.name || '건물')}</title></polygon>`;
+    }
+    if (m.route && !m.route.fail) {
+      const c = [m.route.start, ...m.route.path.map(id => OSM.pts[id]), m.route.end];
+      s += `<polyline points="${pp(c)}" style="fill:none;stroke:#111;stroke-width:${sw * 11};stroke-linecap:round;stroke-linejoin:round"/><polyline points="${pp(c)}" style="fill:none;stroke:#ffd400;stroke-width:${sw * 6};stroke-linecap:round;stroke-linejoin:round"/>`;
+      if (m.stepAt) { const [x, y] = xy(...m.stepAt); s += `<circle cx="${x}" cy="${y}" r="${sw * 14}" style="fill:none;stroke:#0047c8;stroke-width:${sw * 4}"/>` }
+    }
+    for (const p of OSM.points) {
+      const [x, y] = xy(p.lat, p.lon);
+      if (p.k === 'elevator' && m.layers.elevator) s += `<rect x="${x - sw * 5}" y="${y - sw * 5}" width="${sw * 10}" height="${sw * 10}" fill="#0047c8"><title>엘리베이터</title></rect>`;
+      else if (p.k === 'entrance' && m.layers.entrance) s += `<circle cx="${x}" cy="${y}" r="${sw * (p.wc === 'yes' ? 5 : 3.5)}" fill="${p.wc === 'yes' ? '#0a7a3d' : '#6b6b6b'}"><title>출입구${p.wc === 'yes' ? ' (휠체어 가능)' : ''}</title></circle>`;
+      else if (p.k === 'toilet' && m.layers.entrance) s += `<circle cx="${x}" cy="${y}" r="${sw * 4}" fill="#7a3db8"><title>화장실</title></circle>`;
+    }
+    for (const p of PLACES) { if (!p.ll) continue; const [x, y] = xy(...p.ll), on = p === m.dest; s += `<text x="${x}" y="${y}" data-place="${p.id}" text-anchor="middle" dominant-baseline="middle" font-size="${fs * (on ? 1.25 : .95)}" font-weight="${on ? 800 : 700}" class="m-label${on ? ' on' : ''}" style="stroke-width:${fs * .35}">${p.no < 38 ? p.no + ' ' : ''}${esc(p.name)}</text>` }
+    if (m.layers.reports) { const seen = {}; for (const r of m.reports.filter(r => r.open)) { const p = PL[r.place]; if (!p?.ll) continue; const k = seen[r.place] = (seen[r.place] || 0) + 1; const [x, y] = xy(...p.ll); const cx = x + fs * 2.2 + k * fs * .7, cy = y - fs * 1.3; s += `<g><circle cx="${cx}" cy="${cy}" r="${fs * .75}" fill="${SEVC[r.sev]}" stroke="#fff" stroke-width="${sw * 2}"/><text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-size="${fs}" font-weight="800" fill="#fff">!</text><title>${esc(r.cat + ': ' + r.summary)}</title></g>` } }
+    if (m.layers.sos) for (const a of m.sos.filter(a => a.status === 'active' && a.ll)) { const [x, y] = xy(...a.ll); s += `<g><circle cx="${x}" cy="${y}" r="${sw * 22}" fill="#c4161c" opacity=".25"><animate attributeName="r" values="${sw * 10};${sw * 30};${sw * 10}" dur="1.6s" repeatCount="indefinite"/></circle><circle cx="${x}" cy="${y}" r="${sw * 8}" fill="#c4161c" stroke="#fff" stroke-width="${sw * 3}"/><text x="${x}" y="${y + fs * 1.7}" text-anchor="middle" font-size="${fs}" font-weight="800" style="fill:#c4161c;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">SOS ${esc(a.who)}</text></g>` }
+    if (m.me) { const [x, y] = xy(...m.me); s += `<circle cx="${x}" cy="${y}" r="${sw * 9}" fill="#0047c8" stroke="#fff" stroke-width="${sw * 4}"/><text x="${x}" y="${y + fs * 1.6}" text-anchor="middle" font-size="${fs * .9}" font-weight="800" style="fill:#0047c8;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">출발</text>` }
+    svg.innerHTML = s;
+  };
+  const zoom = (f, cx, cy) => { if (!m.VB) return; cx ??= m.VB[0] + m.VB[2] / 2; cy ??= m.VB[1] + m.VB[3] / 2; const w = Math.min(m.FULL[2] * 1.5, Math.max(60, m.VB[2] * f)), h = w * m.VB[3] / m.VB[2]; m.VB = [cx - (cx - m.VB[0]) * w / m.VB[2], cy - (cy - m.VB[1]) * h / m.VB[3], w, h]; m.draw() };
+  m.zoom = zoom;
+  let drag = null, moved = 0;
+  svg.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, vb: [...m.VB] }; moved = 0; svg.setPointerCapture(e.pointerId) });
+  svg.addEventListener('pointermove', e => { if (!drag) return; moved = Math.hypot(e.clientX - drag.x, e.clientY - drag.y); const k = m.VB[2] / svg.clientWidth; m.VB = [drag.vb[0] - (e.clientX - drag.x) * k, drag.vb[1] - (e.clientY - drag.y) * k, m.VB[2], m.VB[3]]; m.draw() });
+  svg.addEventListener('pointerup', e => { drag = null; if (moved < 4 && m.onPick) { const t = document.elementFromPoint(e.clientX, e.clientY); const id = t?.dataset?.place; if (id) m.onPick(PL[id]) } });
+  svg.addEventListener('wheel', e => { e.preventDefault(); const r = svg.getBoundingClientRect(), k = m.VB[2] / r.width; zoom(e.deltaY > 0 ? 1.2 : .83, m.VB[0] + (e.clientX - r.left) * k, m.VB[1] + (e.clientY - r.top) * m.VB[3] / r.height) }, { passive: false });
+  return m;
+}
