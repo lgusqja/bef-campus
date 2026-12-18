@@ -84,7 +84,7 @@ footer{font-size:13px;color:var(--mute);line-height:1.7}
   .logo small{display:none}
   #meName{display:none}#meBtn{padding:8px}
   nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-  nav.tabs .hin{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+  nav.tabs .hin{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
   nav.tabs button{flex-direction:column;gap:4px;font-size:12px;font-weight:600;padding:8px 2px 8px;min-height:58px;justify-content:center}
   nav.tabs button[aria-selected=true]{color:var(--brand-text)}
   .shell2{padding:20px 16px 150px;display:grid;gap:20px}
@@ -392,7 +392,7 @@ nav.side button:hover{background:var(--surface);color:var(--ink)}
 nav.side button[aria-selected=true]{background:var(--brand-soft);color:var(--brand-text)}
 @media(max-width:860px){.shell{grid-template-columns:minmax(0,1fr);padding:16px 16px 60px}nav.side{position:static;display:flex;overflow-x:auto;gap:8px}nav.side button{white-space:nowrap;background:var(--surface)}}
 .shell h1{margin-bottom:8px}.shell section>h2{margin:28px 0 12px}
-.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:16px 0 20px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0 20px}
 @media(max-width:980px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .kpis div{background:var(--surface);border-radius:16px;box-shadow:var(--sh);padding:16px 20px}
 .kpis b{display:block;font-size:32px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
@@ -773,9 +773,9 @@ body.on-assist .dway-frame{height:min(520px,56vh)}
 .dway svg{width:18px;height:18px;flex:none}
 .dway-key{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:13px;color:var(--mute);margin-top:-4px}
 .dway-key i{display:inline-block;width:16px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
-.dway-tip{display:inline-flex;align-items:center;gap:4px;margin-left:auto}
+.dway-tip{display:inline-flex;align-items:center;gap:4px}
 .dway-tip svg{width:15px;height:15px;color:var(--brand-text)}
-.dway-modes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;background:var(--card);border-radius:var(--r-sm);padding:4px}
+.dway-modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;background:var(--card);border-radius:var(--r-sm);padding:4px}
 .dway-modes button{border:0;background:none;color:var(--ink);border-radius:12px;min-height:56px;padding:6px 2px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:13px;font-weight:700;transition:background .15s var(--ease)}
 .dway-modes button:hover{background:var(--surface)}
 .dway-modes button[aria-checked=true]{background:var(--brand);color:var(--brand-ink)}
@@ -826,8 +826,7 @@ body.on-assist .dway-frame{height:min(520px,56vh)}
 .dway-steps button[aria-current=step]{background:var(--brand-soft)}
 @media (max-width:560px){
   .dway{padding:14px 16px 16px;gap:14px}
-  .dway-modes{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .dway-tip{margin-left:0;flex-basis:100%}
+  .dway-modes{grid-template-columns:repeat(4,minmax(0,1fr))}
   .dway-detail{margin:0 -16px -16px;padding:0 16px}
   .dway-frame{height:min(480px,56vh)}
 }
