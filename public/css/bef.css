@@ -1161,3 +1161,5 @@ footer{text-align:center}
 .hboard svg{flex:none;width:18px;height:18px;color:var(--mute)}
 .hboard .note{margin:0;padding:16px}
 @media(max-width:860px){.quick button{gap:10px;padding:12px}.quick .ic{width:36px;height:36px}}
+/* 홈 도움 요청 타일 아이콘도 길 찾기처럼 연주황 배경 */
+#homeCta .tile.main .ic{background:var(--brand-soft);color:var(--brand-text)}
