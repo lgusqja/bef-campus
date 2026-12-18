@@ -1,5 +1,5 @@
 /* 베프캠퍼스 관리자 웹 (장애학생지원센터) */
-import { $, esc, uid, ago, fmtDate, DAYS, onBus, DB, say, toast, AI, pipe, run, PLACE_NAME, placeOptions } from './core.js';
+import { $, esc, uid, ago, fmtDate, DAYS, onBus, DB, say, toast, AI, pipe, run, PLACE_NAME, placeOptions, OFFICIAL } from './core.js';
 import { PL, loadCampus, createMap, buildBlocks } from './map.js';
 import { recommend, FLOW } from './matchcore.js';
 import { certHTML, nextCertNo } from './cert.js';
@@ -8,18 +8,27 @@ import { ACCESS, SRC_A, PAST_CLOSURES } from './access.js';
 let reports, matches, helpers, supports, sos, closures, meetups;
 const reload = () => { reports = DB.load('reports'); matches = DB.load('matches'); helpers = DB.load('helpers'); supports = DB.load('supports'); sos = DB.load('sos'); closures = DB.load('closures') || []; meetups = DB.load('meetups') || [] };
 reload();
-const SEVC = ['', '#0047c8', '#e08a00', '#c4161c'], SEVT = ['', '불편', '우회 필요', '통행 불가'];
+const SEVT = ['', '불편', '우회 필요', '통행 불가'];
 const ST = Object.fromEntries(FLOW);
 const when = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}(${DAYS[d.getDay()]}) ${d.toTimeString().slice(0, 5)}` };
 const hName = id => helpers.find(h => h.id === id)?.name || '-';
 
 function tab(v) { document.querySelectorAll('nav.side [role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); document.querySelectorAll('section.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v)); history.replaceState(null, '', '#' + v); if (v === 'dash') requestAnimationFrame(() => map.fit()) }
-document.querySelector('nav.side').onclick = e => { const b = e.target.closest('[role=tab]'); if (b) tab(b.dataset.v) };
+const VIEWS = ['dash', 'bld', 'match', 'sup', 'cert', 'rep'];
+document.querySelector('nav.side').onclick = e => { const b = e.target.closest('[role=tab]'); if (b) { if (b.getAttribute('aria-selected') === 'true' && openId[b.dataset.v]) { openId[b.dataset.v] = null; renderAll() } tab(b.dataset.v); scrollTo(0, 0) } };
+addEventListener('hashchange', () => { const v = location.hash.slice(1); if (VIEWS.includes(v)) tab(v) });
+/* 숫자 1~6으로 메뉴 이동 (입력 중에는 무시) */
+addEventListener('keydown', e => {
+  if (e.altKey || e.ctrlKey || e.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
+  const v = VIEWS[+e.key - 1]; if (v && !$('adminShell').hidden) { tab(v); scrollTo(0, 0) }
+});
+/* 대시보드 할 일 카드와 다른 화면의 이동 버튼 */
+document.addEventListener('click', e => { const b = e.target.closest('[data-goto]'); if (!b) return; if (b.dataset.mf) mf = b.dataset.mf; if (b.dataset.sf) sf = b.dataset.sf; openId[b.dataset.goto] = null; renderAll(); tab(b.dataset.goto); scrollTo(0, 0) });
 
 /* ---------- SOS 실시간 ---------- */
 function renderSOS() {
   const act = sos.filter(a => a.status === 'active');
-  $('sosBox').innerHTML = act.map(a => `<div class="sosbar" role="alert"><span style="font-size:28px">SOS</span><div style="flex:1">${esc(a.who)} (${esc(a.type)}) · ${esc(a.where)} · ${ago(a.t)}${a.guardian ? `<div style="font-weight:500">보호자 ${esc(a.guardian)}</div>` : ''}</div><button class="btn sm" style="background:#fff;color:#c4161c;border-color:#fff" data-sos-go="${a.id}">출동 처리</button><button class="btn sm" style="background:transparent;border-color:#fff" data-sos-done="${a.id}">해결 완료</button></div>`).join('');
+  $('sosBox').innerHTML = act.map(a => `<div class="sosbar" role="alert"><span class="sosk">SOS</span><div style="flex:1">${esc(a.who)} (${esc(a.type)}) · ${esc(a.where)} · ${ago(a.t)}${a.ack ? ' · 출동 중' : ''}${a.guardian ? `<div style="font-weight:500">보호자 ${esc(a.guardian)}</div>` : ''}</div>${a.ack ? '' : `<button class="btn sm sos-go" data-sos-go="${a.id}">출동 처리</button>`}<button class="btn sm sos-done" data-sos-done="${a.id}">해결 완료</button></div>`).join('');
 }
 $('sosBox').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const a = sos.find(x => x.id === (b.dataset.sosGo || b.dataset.sosDone));
@@ -36,20 +45,56 @@ function renderDash() {
   const week = Date.now() - 7 * 864e5, open = reports.filter(r => r.open);
   const resp = matches.filter(m => m.log?.length).map(m => m.log[0].t - m.created).filter(x => x > 0);
   const avgH = resp.length ? resp.reduce((a, b) => a + b, 0) / resp.length / 36e5 : 0;
-  const k = [[reports.filter(r => r.t > week).length, '신규 제보', '최근 7일'], [reports.reduce((a, r) => a + (r.likes || 0), 0), '총 공감', '학생 체감도'], [matches.filter(m => m.status === 'open').length + supports.filter(s => s.status === '접수').length, '도움 요청 대기', `동행 ${matches.filter(m => m.status === 'open').length} · 편의지원 ${supports.filter(s => s.status === '접수').length}`], [avgH ? avgH.toFixed(1) + 'h' : '-', '평균 매칭 응답', '요청→매칭'], [open.length, '미해결 제보', `통행 불가 ${open.filter(r => r.sev >= 3).length}건`]];
+  const k = [[reports.filter(r => r.t > week).length, '신규 제보', '최근 7일'], [reports.reduce((a, r) => a + (r.likes || 0), 0), '총 공감', '학생 체감도'], [avgH ? avgH.toFixed(1) + 'h' : '-', '평균 매칭 응답', '요청→매칭'], [open.length, '미해결 제보', `통행 불가 ${open.filter(r => r.sev >= 3).length}건`]];
+  const nOpen = matches.filter(m => m.status === 'open').length, nSup = supports.filter(s => s.status === '접수' || s.status === '검토 중').length, nCert = matches.filter(m => m.status === 'done' && !approved(m)).length, nRisk = open.filter(r => r.sev >= 3).length;
+  const todo = [[nRisk, '통행 불가 제보', 'dash', 'r', 'repH'], [nOpen, '배정할 동행', 'match', '', '', 'open'], [nSup, '검토할 편의지원', 'sup', '', '', '', 'todo'], [nCert, '승인할 활동', 'cert']].filter(t => t[0]);
+  $('todo').innerHTML = todo.map(([n, t, v, c, anchor, f, sfv]) => anchor ? `<a class="${c}" href="#${anchor}" data-scroll="${anchor}" onclick="event.preventDefault();document.getElementById('${anchor}').scrollIntoView({behavior:'smooth'})"><b>${n}</b><span>${t}</span></a>` : `<button class="${c}" data-goto="${v}"${f ? ` data-mf="${f}"` : ''}${sfv ? ` data-sf="${sfv}"` : ''}><b>${n}</b><span>${t}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`).join('') || '<p class="todo-none">지금 처리할 일이 없어요</p>';
   $('kpis').innerHTML = k.map(([b, s, m]) => `<div><b>${b}</b><span>${s}</span><small>${m}</small></div>`).join('');
   const h = heat(), max = Math.max(1, ...Object.values(h));
-  $('hot').innerHTML = Object.entries(h).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([p, v], i) => { const rs = open.filter(r => r.place === p); return `<div class="card"><div class="row"><b style="font-size:20px">${i + 1}</b><b style="flex:1">${esc(PLACE_NAME[p])}</b><span class="note">제보 ${rs.length} · 공감 ${rs.reduce((a, r) => a + (r.likes || 0), 0)}</span></div><div class="bar" style="margin:8px 0"><i style="width:${v / max * 100}%"></i></div><div class="note">${rs.map(r => esc(r.cat)).join(', ')}</div></div>` }).join('') || '<div class="empty">미해결 제보가 없어요</div>';
-  $('known').innerHTML = ACCESS.filter(x => x.place !== 'hakseul').map(x => `<tr><td>${esc(PLACE_NAME[x.place])}</td><td><b>${esc(x.cat)}</b></td><td>${esc(x.text)}</td></tr>`).join('') + PAST_CLOSURES.map(c => `<tr><td>정문·중문</td><td><b>지난 통제</b><div class="note">${esc(c.period)}</div></td><td>${esc(c.label)}. ${esc(c.text)} <span class="note">(${c.src.name} ${c.src.date}, 현재 상태는 확인 필요. 아직 통제 중이면 위에서 등록하세요)</span></td></tr>`).join('');
-  $('repT').innerHTML = `<tr><th>심각도</th><th>건물</th><th>내용</th><th>영향</th><th>공감</th><th>접수</th><th></th></tr>` + open.sort((a, b) => b.sev - a.sev || (b.likes || 0) - (a.likes || 0)).map(r => `<tr><td><span class="tags"><span style="background:${SEVC[r.sev]};color:#fff;border-color:${SEVC[r.sev]}">${SEVT[r.sev]}</span></span></td><td>${esc(PLACE_NAME[r.place])}</td><td><b>${esc(r.cat)}</b><div>${esc(r.summary)}</div><div class="note">대안: ${esc(r.advice)}</div></td><td>${r.who.map(esc).join(', ')}</td><td>${r.likes || 0}</td><td>${ago(r.t)}</td><td><button class="btn alt sm" data-fix="${r.id}">해결 처리</button></td></tr>`).join('');
+  $('dashGrid').classList.toggle('solo', !open.length);
+  $('hot').innerHTML = Object.entries(h).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([p, v], i) => { const rs = open.filter(r => r.place === p); return `<div class="card"><div class="row"><b style="font-size:20px">${i + 1}</b><b style="flex:1">${esc(PLACE_NAME[p])}</b><span class="note">제보 ${rs.length} · 공감 ${rs.reduce((a, r) => a + (r.likes || 0), 0)}</span></div><div class="bar" style="margin:8px 0"><i style="width:${v / max * 100}%"></i></div><div class="note">${rs.map(r => esc(r.cat)).join(', ')}</div></div>` }).join('') || '<div class="empty">미해결 제보 없음</div>';
+  $('known').innerHTML = ACCESS.filter(x => x.place !== 'hakseul').map(x => `<tr><td class="nw">${esc(PLACE_NAME[x.place])}</td><td class="nw"><b>${esc(x.cat)}</b></td><td>${esc(x.text)}</td></tr>`).join('') + PAST_CLOSURES.map(c => `<tr><td class="nw">정문·중문</td><td class="nw"><b>지난 통제</b><div class="note">${esc(c.period)}</div></td><td>${esc(c.label)}. ${esc(c.text)} <span class="note">(${c.src.name} ${c.src.date} · 현재 상태 확인 필요)</span></td></tr>`).join('');
+  $('repT').innerHTML = open.sort((a, b) => b.sev - a.sev || (b.likes || 0) - (a.likes || 0)).map(r => `<div class="prow"><span class="sev sev${r.sev}">${SEVT[r.sev]}</span><span class="pm"><span class="pt"><b>${esc(PLACE_NAME[r.place])}</b><span class="who2">${esc(r.cat)}</span></span><span class="ps">${esc(r.summary)}${r.advice ? ` · 대안: ${esc(r.advice)}` : ''}</span></span><span class="pr">공감 ${r.likes || 0}<br>${ago(r.t)}</span><button class="btn alt sm" data-fix="${r.id}">해결 처리</button></div>`).join('') || '<div class="empty">미해결 제보 없음</div>';
   map.reports = reports; map.sos = sos; map.heat = h; map.blocks = buildBlocks(reports, closures); map.draw();
   const KIND = { elevator: '엘리베이터 운행 중지', construction: '공사 구간', barrier: '출입구·통로 폐쇄' }, now = Date.now();
   const live = closures.filter(c => !c.off && !(c.until && c.until < now)), fromRep = map.blocks.filter(b => b.src === '제보');
-  $('clList').innerHTML = [...live.map(c => `<div class="card"><div class="row"><span class="tags" style="margin:0"><span class="r">${KIND[c.kind]}</span></span><b style="flex:1">${esc(c.label)}</b><button class="btn alt sm" data-cl-off="${c.id}">해제</button></div><div class="note">학교 등록 · ${ago(c.t)} · ${c.until ? new Date(c.until).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '까지' : '해제할 때까지'}</div></div>`),
-    ...fromRep.map(b => `<div class="card"><div class="row"><span class="tags" style="margin:0"><span class="r">${b.kind === 'elevator' ? '엘리베이터' : '공사·막힘'}</span></span><b style="flex:1">${esc(b.label)}</b></div><div class="note">학생 제보</div></div>`)].join('') || '<div class="empty">지금 통제 중인 곳이 없어요</div>';
+  $('clList').innerHTML = [...live.map(c => `<div class="prow"><span class="sev sev3">${KIND[c.kind]}</span><span class="pm"><b>${esc(c.label)}</b><span class="ps">학교 등록 · ${ago(c.t)} · ${c.until ? new Date(c.until).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '까지' : '해제할 때까지'}</span></span><button class="btn alt sm" data-cl-off="${c.id}">해제</button></div>`),
+    ...fromRep.map(b => `<div class="prow"><span class="sev sev2">${b.kind === 'elevator' ? '엘리베이터' : '공사·막힘'}</span><span class="pm"><b>${esc(b.label)}</b><span class="ps">학생 제보</span></span></div>`)].join('');
+  $('clList').classList.toggle('plist', !!$('clList').innerHTML); if (!$('clList').innerHTML) $('clList').innerHTML = '<div class="empty">통제 중인 곳 없음</div>';
 }
 $('clPlace').innerHTML = placeOptions('wonheung');
-map.onPoint = ll => { map.pin = ll; map.draw(); $('clPin').innerHTML = `<b>지도에서 고른 지점으로 등록해요</b> (${ll.map(v => v.toFixed(5)).join(', ')}) <button type="button" class="btn alt sm" id="clPinX">지점 지우기</button>`; $('clPinX').onclick = () => { map.pin = null; map.draw(); $('clPin').textContent = '지도를 눌러 지점을 고를 수 있어요' } };
+map.onPoint = ll => { map.pin = ll; map.draw(); $('clPin').innerHTML = `<b>지도에서 고른 지점</b> (${ll.map(v => v.toFixed(5)).join(', ')}) <button type="button" class="btn alt sm" id="clPinX">지점 지우기</button>`; $('clPinX').onclick = () => { map.pin = null; map.draw(); $('clPin').textContent = '대시보드 지도에서 지점 선택 가능' } };
+/* ---------- 건물 상태: 모든 건물을 한 줄씩, 엘리베이터 고장·공사·출입구 폐쇄를 바로 켜고 끈다 ---------- */
+/* 켜면 closures에 통제를 하나 추가하고, 끄면 그 건물·종류의 통제에 off 시각을 남긴다(기존 필드 그대로) */
+const TG = [['elevator', '엘리베이터 고장', '엘리베이터 운행 중지'], ['construction', '공사', '공사'], ['barrier', '출입구 폐쇄', '통로 폐쇄']];
+const liveCl = () => { const now = Date.now(); return closures.filter(c => !c.off && !(c.until && c.until < now)) };
+const noElev = p => ACCESS.some(a => a.place === p && a.cat === '엘리베이터 없음');
+let bfil = 'all';
+function renderBld() {
+  const live = liveCl(), on = (p, k) => live.filter(c => c.place === p && c.kind === k), openR = p => reports.filter(r => r.open && r.place === p).length;
+  const bad = p => live.some(c => c.place === p) || openR(p);
+  const all = OFFICIAL.map(([no, id, n]) => ({ no, id, n })), nBad = all.filter(b => bad(b.id)).length;
+  $('nb-bld').hidden = !live.length; $('nb-bld').textContent = live.length; $('nb-bld').setAttribute('aria-label', `통제 중 ${live.length}곳`);
+  $('bf').innerHTML = [['all', '전체', all.length], ['bad', '문제 있음', nBad]].map(([k, t, n]) => `<button class="chip" data-bf="${k}" aria-pressed="${k === bfil}">${t} <span class="cn">${n}</span></button>`).join('');
+  const q = $('bq').value.trim();
+  $('bldL').innerHTML = all.filter(b => (bfil === 'all' || bad(b.id)) && (!q || b.n.includes(q) || String(b.no) === q)).map(b => {
+    const cs = live.filter(c => c.place === b.id), r = openR(b.id);
+    const sum = [...cs.map(c => `<span class="warn">${esc(c.label.replace(PLACE_NAME[b.id] + ' ', ''))}</span>${c.until ? ` ~${new Date(c.until).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}`), r ? `학생 제보 ${r}건` : ''].filter(Boolean).join(' · ') || '정상';
+    return `<div class="prow brow${cs.length ? ' bad' : ''}"><span class="no">${b.no < 38 ? b.no : ''}</span><span class="pm"><b>${esc(b.n)}</b><span class="ps">${sum}</span></span><span class="tgs" role="group" aria-label="${esc(b.n)} 상태">${TG.map(([k, t]) => k === 'elevator' && noElev(b.id) ? `<span class="tgx">엘리베이터 없음</span>` : `<button class="tg" data-tg="${b.id}:${k}" aria-pressed="${!!on(b.id, k).length}">${t}</button>`).join('')}</span></div>`;
+  }).join('') || '<div class="empty">해당하는 건물이 없어요</div>';
+}
+$('bf').onclick = e => { const b = e.target.closest('[data-bf]'); if (b) { bfil = b.dataset.bf; renderBld() } };
+$('bq').oninput = () => renderBld();
+$('bldL').onclick = e => {
+  const b = e.target.closest('[data-tg]'); if (!b) return;
+  const [place, kind] = b.dataset.tg.split(':'), t = TG.find(x => x[0] === kind), cur = liveCl().filter(c => c.place === place && c.kind === kind);
+  if (cur.length) { cur.forEach(c => c.off = Date.now()); toast(`${PLACE_NAME[place]} ${t[1]} 해제했어요`) }
+  else {
+    const ll = PL[place]?.ll; if (!ll) return toast('지도 데이터에 이 건물 위치가 없어요. 아래 등록에서 지도 지점을 골라 주세요', 'err');
+    closures.unshift({ id: uid('c'), kind, place, ll, label: `${PLACE_NAME[place]} ${t[2]}`, until: null, t: Date.now() }); toast(`${PLACE_NAME[place]} ${t[1]} 등록했어요. 학생 앱 경로에 바로 반영돼요`);
+  }
+  DB.save('closures', closures, 'closure'); renderAll(); document.querySelector(`[data-tg="${b.dataset.tg}"]`)?.focus();
+};
 $('clForm').onsubmit = e => {
   e.preventDefault(); const kind = $('clKind').value, place = $('clPlace').value, ll = map.pin || PL[place]?.ll;
   if (!ll) return toast('지도 데이터에 이 건물 위치가 없어요. 지도에서 지점을 눌러 주세요', 'err');
@@ -60,39 +105,82 @@ $('clForm').onsubmit = e => {
 $('clList').onclick = e => { const b = e.target.closest('[data-cl-off]'); if (!b) return; closures.find(c => c.id === b.dataset.clOff).off = Date.now(); DB.save('closures', closures, 'closure'); renderAll(); toast('통제를 해제했어요') };
 $('repT').onclick = e => { const b = e.target.closest('[data-fix]'); if (!b) return; reports.find(r => r.id === b.dataset.fix).open = false; DB.save('reports', reports); renderAll(); toast('해결 처리했어요. 학생 앱 경로 계산에서도 빠져요') };
 
+/* ---------- 게시글 목록 · 상세 공통 ---------- */
+/* 각 메뉴는 한 줄짜리 목록을 보여 주고, 하나를 누르면 그 자리에서 상세를 연다 */
+const openId = { match: null, sup: null, cert: null };
+const CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+const prow = (sec, id, top, sub, right, cls = '') => `<button class="prow ${cls}" data-open="${sec}:${id}"><span class="pm"><span class="pt">${top}</span><span class="ps">${sub}</span></span><span class="pr">${right}</span>${CHEV}</button>`;
+const backBtn = sec => `<button class="back" data-back="${sec}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>목록</button>`;
+const kv = rows => `<dl class="kv">${rows.filter(r => r && r[1] !== '' && r[1] != null).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+function showDet(sec) {
+  const id = openId[sec]; $(sec + '-list').hidden = !!id; $(sec + '-det').hidden = !id;
+  document.querySelector(`#v-${sec} > h1`).hidden = !!id;
+}
+document.addEventListener('click', e => {
+  const o = e.target.closest('[data-open]'); if (o) { const [sec, id] = o.dataset.open.split(':'); openId[sec] = id; renderAll(); scrollTo(0, 0); $(sec + '-det').querySelector('h2')?.focus(); return }
+  const b = e.target.closest('[data-back]'); if (b) { const sec = b.dataset.back; const id = openId[sec]; openId[sec] = null; renderAll(); document.querySelector(`[data-open="${sec}:${id}"]`)?.focus() }
+});
+addEventListener('keydown', e => { if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return; const sec = document.querySelector('section.view.on')?.id.slice(2); if (openId[sec]) document.querySelector(`#${sec}-det [data-back]`)?.click() });
+
 /* ---------- 매칭 관리 ---------- */
-let mf = 'all';
+let mf = 'all', sf = 'todo', cf = 'wait';
+const late = m => m.status === 'open' && m.when < Date.now();
 function renderMatch() {
   const cnt = s => matches.filter(m => m.status === s).length;
   const hrs = matches.filter(m => m.status === 'done').reduce((a, m) => a + (m.hours || 0), 0);
   $('mk').innerHTML = [[cnt('open'), '배정 필요'], [cnt('matched') + cnt('schedule'), '매칭·일정 조율'], [cnt('progress'), '활동 진행'], [cnt('done'), '종료'], [hrs, '인정 봉사시간']].map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('');
-  $('mf').innerHTML = [['all', '전체'], ...FLOW].map(([k, v]) => `<button class="chip" data-mf="${k}" aria-pressed="${k === mf}">${v}</button>`).join('');
-  const list = matches.filter(m => mf === 'all' || m.status === mf).sort((a, b) => (a.status === 'open' ? -1 : 0) - (b.status === 'open' ? -1 : 0) || a.when - b.when);
-  $('mT').innerHTML = `<tr><th>상태</th><th>활동</th><th>요청 학생</th><th>일시·장소</th><th>도우미</th><th></th></tr>` + list.map(m => `<tr><td><span class="status">${ST[m.status]}</span></td><td><b>${esc(m.cat)}</b>${m.sample ? ' <span class="status">예시</span>' : ''}<div>${esc(m.title)}</div><div class="note">${m.needs.map(esc).join(', ')}</div></td><td>${esc(m.by)}</td><td>${when(m.when)}<div class="note">${esc(PLACE_NAME[m.place])} · ${m.dur}분</div></td><td>${m.helper ? esc(hName(m.helper)) : '<span class="warn">미배정</span>'}</td><td>${m.status === 'open' ? `<button class="btn y sm" data-assign="${m.id}">AI 추천 배정</button>` : ''}</td></tr><tr hidden id="as-${m.id}"><td colspan="6"></td></tr>`).join('');
+  $('mf').innerHTML = [['all', '전체'], ...FLOW].map(([k, v]) => { const n = k === 'all' ? matches.length : cnt(k); return n || k === mf || k === 'all' ? `<button class="chip" data-mf="${k}" aria-pressed="${k === mf}">${v} <span class="cn">${n}</span></button>` : '' }).join('');
+  const q = $('mq').value.trim().toLowerCase();
+  const list = matches.filter(m => (mf === 'all' || m.status === mf) && (!q || [m.title, m.cat, m.by, hName(m.helper), PLACE_NAME[m.place]].join(' ').toLowerCase().includes(q))).sort((a, b) => (a.status === 'open' ? -1 : 0) - (b.status === 'open' ? -1 : 0) || a.when - b.when);
+  $('mT').innerHTML = list.map(m => prow('match', m.id,
+    `<span class="status">${ST[m.status]}</span><b>${esc(m.title)}</b>${m.sample ? '<span class="status">예시</span>' : ''}`,
+    `${esc(m.cat)} · ${esc(m.by)} · ${esc(PLACE_NAME[m.place])}`,
+    `${when(m.when)}${late(m) ? '<br><span class="warn">시간 지남</span>' : m.helper ? '<br>' + esc(hName(m.helper)) : ''}`)).join('') || '<div class="empty">해당하는 매칭이 없어요</div>';
+  const m = matches.find(x => x.id === openId.match); if (!m) openId.match = null; showDet('match'); if (!m) return;
+  const top = m.status === 'open' ? recommend(helpers, m).slice(0, 3) : [];
+  const LOG = { ...ST, rejected: '센터 반려' };
+  $('match-det').innerHTML = `${backBtn('match')}<article class="det"><div class="tags"><span class="status">${ST[m.status]}</span><span class="y">${esc(m.cat)}</span>${m.sample ? '<span>예시</span>' : ''}${late(m) ? '<span class="r">시간 지남</span>' : ''}</div><h2 tabindex="-1">${esc(m.title)}</h2>
+    ${kv([['요청 학생', esc(m.by)], ['일시', when(m.when)], ['장소', `${esc(PLACE_NAME[m.place])} · ${m.dur}분`], ['필요한 도움', m.needs.map(esc).join(', ') || '-'], ['도우미', m.helper ? esc(hName(m.helper)) : '<span class="warn">미배정</span>'], ['메모', esc(m.note || '')]])}
+    ${top.length ? `<h3>AI 추천 도우미</h3><div class="rec">${top.map(t => `<div class="h"><span class="av2">${esc(t.h.name[0])}</span><div><b>${esc(t.h.name)}</b> <span class="note">${esc(t.h.dept)} · ${t.h.skills.map(esc).join(', ')} · 매너 ${t.h.manner} · 완료율 ${Math.round(t.h.rate * 100)}% · 약 ${t.d}m</span></div><div style="text-align:center"><div class="sc">${t.score}</div><button class="btn sm" data-give="${m.id}" data-h="${t.h.id}">배정</button></div></div>`).join('')}</div>` : ''}
+    ${m.log?.length ? `<h3>진행 기록</h3><ol class="tl">${m.log.map(l => `<li><b>${LOG[l.s] || esc(l.s)}</b> <span class="note">${when(l.t)}${l.by ? ' · ' + esc(l.by) : ''}</span></li>`).join('')}</ol>` : ''}</article>`;
+  if (top.length) pipe([{ t: '추천 점수 계산', d: '필요한 도움 충족 40 + 매너 25 + 완료율 20 + 거리 10 + 학교 인증 5', st: 'done' }, { t: '후보', pre: top.map(t => `${t.h.name} ${t.score}점 (${JSON.stringify(t.parts)})`).join('\n'), st: 'done' }]);
 }
 $('mf').onclick = e => { const b = e.target.closest('[data-mf]'); if (b) { mf = b.dataset.mf; renderMatch() } };
-$('mT').onclick = async e => {
-  const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.assign) {
-    const m = matches.find(x => x.id === b.dataset.assign), row = $('as-' + m.id), top = recommend(helpers, m).slice(0, 3);
-    row.hidden = false;
-    pipe([{ t: '추천 점수 계산', d: '필요한 도움 충족 40 + 매너 25 + 완료율 20 + 거리 10 + 학교 인증 5', st: 'done' }, { t: '후보', pre: top.map(t => `${t.h.name} ${t.score}점 (${JSON.stringify(t.parts)})`).join('\n'), st: 'done' }]);
-    row.firstElementChild.innerHTML = `<div class="rec">${top.map(t => `<div class="h"><span class="av2">${esc(t.h.name[0])}</span><div><b>${esc(t.h.name)}</b> <span class="note">${esc(t.h.dept)} · ${t.h.skills.join(', ')} · 매너 ${t.h.manner} · 완료율 ${Math.round(t.h.rate * 100)}% · 약 ${t.d}m</span></div><div style="text-align:center"><div class="sc">${t.score}</div><button class="btn sm" data-give="${m.id}" data-h="${t.h.id}">배정</button></div></div>`).join('')}</div>`;
-  }
-  if (b.dataset.give) { const m = matches.find(x => x.id === b.dataset.give); m.status = 'matched'; m.helper = b.dataset.h; m.log = [...(m.log || []), { t: Date.now(), s: 'matched', by: '센터' }]; DB.save('matches', matches); renderAll(); toast(`${hName(m.helper)}님을 배정했어요. 학생 앱에 바로 보여요`) }
+$('mq').oninput = () => renderMatch();
+$('match-det').onclick = e => {
+  const b = e.target.closest('[data-give]'); if (!b) return;
+  const m = matches.find(x => x.id === b.dataset.give); m.status = 'matched'; m.helper = b.dataset.h; m.log = [...(m.log || []), { t: Date.now(), s: 'matched', by: '센터' }]; DB.save('matches', matches); renderAll(); toast(`${hName(m.helper)}님을 배정했어요. 학생 앱에 바로 보여요`);
 };
 
 /* ---------- 편의지원 검토 ---------- */
+const SF = [['todo', '처리 필요', s => s.status === '접수' || s.status === '검토 중'], ['all', '전체', () => true], ['ok', '승인', s => s.status === '승인'], ['sent', '발송 완료', s => s.status === '발송 완료']];
 function renderSup() {
-  $('supL').innerHTML = supports.slice().sort((a, b) => (a.status === '접수' ? -1 : 1) - (b.status === '접수' ? -1 : 1) || b.t - a.t).map(s => `<div class="mc"><div class="top"><span class="cat">${esc(s.type)}</span><span class="status ${esc(s.status.split(' ')[0])}">${esc(s.status)}</span><b>${esc(s.student)}</b>${s.sample ? '<span class="status">예시</span>' : ''}<span class="note">${esc(s.course)} · ${ago(s.t)}</span></div><div>${esc(s.detail)}</div>
-  ${s.draft ? `<details ${s.status === '접수' ? 'open' : ''}><summary style="cursor:pointer;font-weight:700">AI 초안 보기·고치기</summary><div class="grid2" style="margin-top:8px"><label>신청서<textarea data-f="form" style="min-height:200px">${esc(s.draft.form)}</textarea></label><div><label>이메일 제목<input type="text" data-f="subject" value="${esc(s.draft.subject)}"></label><label style="margin-top:8px">이메일 본문 (받는 사람: ${esc(s.prof || '담당 교수')})<textarea data-f="body" style="min-height:150px">${esc(s.draft.body)}</textarea></label></div></div></details>` : ''}
-  <label style="margin-top:4px">학생에게 보낼 답변<input type="text" data-f="reply" value="${esc(s.reply || '')}" placeholder="예: 승인되었습니다. 시험 당일 별도 고사실(명진관 101호)로 오세요."></label>
-  <div class="row">${s.status === '접수' ? `<button class="btn sm" data-st="${s.id}" data-to="검토 중">검토 시작</button>` : ''}${s.status !== '발송 완료' && s.status !== '승인' ? `<button class="btn y sm" data-st="${s.id}" data-to="승인">승인</button>` : ''}${s.draft && s.status !== '발송 완료' ? `<button class="btn sm" data-st="${s.id}" data-to="발송 완료">승인하고 교수님께 발송</button>` : ''}${s.draft ? `<button class="btn alt sm" data-polish="${s.id}">AI로 문장 다듬기</button>` : ''}</div></div>`).join('') || '<div class="empty">신청이 없어요</div>';
+  $('sf').innerHTML = SF.map(([k, t, f]) => `<button class="chip" data-sf="${k}" aria-pressed="${k === sf}">${t} <span class="cn">${supports.filter(f).length}</span></button>`).join('');
+  const pass = SF.find(x => x[0] === sf)[2];
+  $('supL').innerHTML = supports.filter(pass).sort((a, b) => (a.status === '접수' ? -1 : 1) - (b.status === '접수' ? -1 : 1) || b.t - a.t).map(s => prow('sup', s.id,
+    `<span class="status ${esc(s.status.split(' ')[0])}">${esc(s.status)}</span><b>${esc(s.type)}</b><span class="who2">${esc(s.student)}</span>${s.sample ? '<span class="status">예시</span>' : ''}`,
+    `${esc(s.course)} · ${esc(s.detail)}`, ago(s.t), s.status === '접수' ? 'new' : '')).join('') || '<div class="empty">해당하는 신청이 없어요</div>';
+  const s = supports.find(x => x.id === openId.sup); if (!s) openId.sup = null; showDet('sup'); if (!s) return;
+  const done = s.status === '발송 완료';
+  const main = s.status === '접수' ? ['검토 중', '검토 시작'] : !done ? (s.draft ? ['발송 완료', '승인하고 교수님께 발송'] : s.status !== '승인' ? ['승인', '승인'] : null) : null;
+  $('sup-det').innerHTML = `${backBtn('sup')}<article class="det"><div class="tags"><span class="status ${esc(s.status.split(' ')[0])}">${esc(s.status)}</span><span class="y">${esc(s.type)}</span>${s.sample ? '<span>예시</span>' : ''}</div>
+    <h2 tabindex="-1">${esc(s.student)} · ${esc(s.course)}</h2>
+    ${kv([['신청', ago(s.t)], ['받는 사람', esc(s.prof || '담당 교수')], ['발송', s.sent ? when(s.sent) : '']])}
+    <p class="body">${esc(s.detail)}</p>
+    ${s.draft ? `<h3>신청서</h3><textarea data-f="form" aria-label="신청서" rows="7">${esc(s.draft.form)}</textarea>
+    <h3>교수님께 보낼 메일</h3><input type="text" data-f="subject" aria-label="메일 제목" value="${esc(s.draft.subject)}"><textarea data-f="body" aria-label="메일 본문" rows="8">${esc(s.draft.body)}</textarea>` : ''}
+    <h3>학생에게 보낼 답변</h3><input type="text" data-f="reply" aria-label="학생에게 보낼 답변" value="${esc(s.reply || '')}" placeholder="예: 승인됐어요">
+    <div class="acts">${main ? `<button class="btn" data-st="${s.id}" data-to="${main[0]}">${main[1]}</button>` : ''}${s.draft && !done && s.status !== '승인' && main?.[0] !== '승인' ? `<button class="btn alt" data-st="${s.id}" data-to="승인">승인만</button>` : ''}<span class="sp"></span>${s.draft ? `<button class="btn alt" data-polish="${s.id}">AI로 다듬기</button><button class="btn alt" data-copy="${s.id}">메일 복사</button>` : ''}</div></article>`;
 }
-$('supL').onclick = async e => {
-  const b = e.target.closest('button'); if (!b) return; const card = b.closest('.mc'), s = supports.find(x => x.id === (b.dataset.st || b.dataset.polish));
+$('sf').onclick = e => { const b = e.target.closest('[data-sf]'); if (b) { sf = b.dataset.sf; renderSup() } };
+$('sup-det').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return; const card = $('sup-det'), s = supports.find(x => x.id === (b.dataset.st || b.dataset.polish || b.dataset.copy)); if (!s) return;
   const read = () => { card.querySelectorAll('[data-f]').forEach(i => { if (i.dataset.f === 'reply') s.reply = i.value; else if (s.draft) s.draft[i.dataset.f] = i.value }) };
-  if (b.dataset.st) { read(); s.status = b.dataset.to; if (b.dataset.to === '발송 완료') { s.sent = Date.now(); if (!s.reply) s.reply = '승인되어 담당 교수님께 협조 요청을 보냈어요.' } DB.save('supports', supports); renderAll(); toast(b.dataset.to === '발송 완료' ? '발송 처리했어요. 메일 연동 전이라 초안을 복사해 직접 보내 주세요' : `${b.dataset.to} 처리했어요`) }
+  if (b.dataset.st) { read(); s.status = b.dataset.to; if (b.dataset.to === '발송 완료') { s.sent = Date.now(); if (!s.reply) s.reply = '승인되어 담당 교수님께 협조 요청을 보냈어요.' } DB.save('supports', supports); renderAll(); toast(b.dataset.to === '발송 완료' ? '발송 처리했어요. 메일 복사로 직접 보내 주세요' : `${b.dataset.to} 처리했어요`) }
+  if (b.dataset.copy) {
+    read(); const txt = `제목: ${s.draft.subject}\n\n${s.draft.body}`;
+    try { await navigator.clipboard.writeText(txt); toast('메일 제목과 본문을 복사했어요') } catch (err) { toast('복사하지 못했어요. 직접 선택해 복사해 주세요', 'err') }
+  }
   if (b.dataset.polish) {
     read(); b.disabled = true; b.textContent = '다듬는 중…';
     const { out } = await run({ input: `${s.type} 신청 초안 다듬기`, system: '너는 대학 장애학생지원센터 담당자를 돕는 문서 비서다. 신청서와 교수 협조 이메일을 공문 톤으로 다듬는다. 사실을 더하거나 빼지 않는다. 학생의 장애 정보는 필요한 최소한만 남긴다. 반드시 JSON 하나만 출력한다. {"form":"","subject":"","body":""}', user: `신청서:\n${s.draft.form}\n\n이메일 제목: ${s.draft.subject}\n이메일 본문:\n${s.draft.body}`, demo: () => ({ form: s.draft.form, subject: s.draft.subject.replace(/^\[.*?\]\s*/, '[장애학생지원센터] '), body: s.draft.body.replace(/^.*?께,/, (s.prof || '교수') + '님께,\n\n장애학생지원센터입니다.') }) });
@@ -102,28 +190,47 @@ $('supL').onclick = async e => {
 
 /* ---------- 활동확인서 ---------- */
 const approved = m => !!(m.approved || m.cert);
+const farStart = m => m.start?.d != null && m.start.d > 300;
+/* 도움받은 학생이 확인했고 시작 위치가 약속 장소 근처인 활동: 한 번에 승인해도 되는 것 */
+const easy = m => m.status === 'done' && !approved(m) && m.confirmedBy && !farStart(m);
+function approve(m) {
+  m.approved = Date.now(); m.cert = { no: m.sample ? 'DEMO-' + m.id : nextCertNo(matches), t: Date.now() };
+  const h = helpers.find(x => x.id === m.helper); if (h) { h.hours = Math.round((h.hours + (m.hours || 0)) * 10) / 10; h.done++ }
+}
+const CF = [['wait', '승인 대기', m => !approved(m)], ['ok', '승인 완료', approved], ['all', '전체', () => true]];
 function renderCert() {
   const done = matches.filter(m => m.status === 'done'), ok = done.filter(approved), hrs = ok.reduce((a, m) => a + (m.hours || 0), 0);
   const ended = matches.filter(m => m.status === 'ended').length;
   $('ck').innerHTML = [[hrs, '승인된 봉사시간'], [ok.length, '승인 완료'], [done.length - ok.length, '승인 대기'], [ended, '도움받은 학생 확인 대기'], [new Set(ok.map(m => m.helper)).size, '참여한 도운 학생']].map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('');
-  $('cT').innerHTML = `<tr><th>도운 학생</th><th>활동</th><th>기록</th><th>시간</th><th>상태</th><th></th></tr>` + done.sort((a, b) => approved(a) - approved(b) || b.when - a.when).map(m => {
-    const far = m.start?.d != null && m.start.d > 300;
-    return `<tr><td><b>${esc(hName(m.helper))}</b><div class="note">${esc(helpers.find(h => h.id === m.helper)?.dept || '')}</div></td><td>${esc(m.cat)} · ${esc(m.title)}${m.sample ? ' <span class="status">예시</span>' : ''}<div class="note">도움받은 학생 ${esc(m.by)}${m.confirmedBy ? ' · 확인함' : ''}</div></td><td>${m.start ? `${new Date(m.start.t).toTimeString().slice(0, 5)}~${m.end ? new Date(m.end.t).toTimeString().slice(0, 5) : ''}` : fmtDate(m.when)}<div class="note ${far ? 'warn' : ''}">${m.start?.d != null ? `시작 위치: 약속 장소에서 ${m.start.d}m${far ? ' (확인 필요)' : ''}` : '위치 기록 없음'}</div></td><td>${m.hours || 0}h</td><td>${approved(m) ? `<span class="status 승인">승인 ${esc(m.cert?.no || '')}</span>` : '<span class="status 검토">승인 대기</span>'}</td><td><div class="row">${approved(m) ? `<button class="btn alt sm" data-view="${m.id}">확인서</button>` : `<button class="btn y sm" data-issue="${m.id}">승인하고 확인서 발급</button><button class="btn alt sm" data-reject="${m.id}">반려</button>`}</div></td></tr>`;
-  }).join('');
+  $('cf').innerHTML = CF.map(([k, t, f]) => `<button class="chip" data-cf="${k}" aria-pressed="${k === cf}">${t} <span class="cn">${done.filter(f).length}</span></button>`).join('');
+  const pass = CF.find(x => x[0] === cf)[2];
+  $('cT').innerHTML = done.filter(pass).sort((a, b) => approved(a) - approved(b) || b.when - a.when).map(m => prow('cert', m.id,
+    `${approved(m) ? '<span class="status 승인">승인</span>' : '<span class="status 검토">승인 대기</span>'}<b>${esc(hName(m.helper))}</b><span class="who2">${esc(m.cat)} · ${esc(m.title)}</span>${m.sample ? '<span class="status">예시</span>' : ''}`,
+    `도움받은 학생 ${esc(m.by)}${m.confirmedBy ? ' · 확인함' : ''}${farStart(m) ? ' · <span class="warn">위치 확인 필요</span>' : ''}`,
+    `${fmtDate(m.start?.t || m.when)}<br><b>${m.hours || 0}시간</b>`)).join('') || '<div class="empty">해당하는 활동이 없어요</div>';
+  const ez = matches.filter(easy).length; $('bulkOk').hidden = !ez; $('bulkOk').textContent = `확인된 ${ez}건 한 번에 승인`;
   /* 배리어프리 행사 실적: 주최별 */
   const isBF = e => (e.prep || []).length >= 2 && !(ACCESS.some(a => a.place === e.place && a.cat === '엘리베이터 없음') && /([2-9]|1\d)\s*층/.test(e.floor || ''));
   const by = {}; for (const e of meetups) { const o = by[e.host] ||= { n: 0, bf: 0, req: 0, done: 0 }; o.n++; if (isBF(e)) o.bf++; const r = matches.filter(m => m.eventId === e.id); o.req += r.length; o.done += r.filter(m => m.status === 'done').length }
-  $('bfT').innerHTML = `<tr><th>주최</th><th>등록 행사</th><th>배리어프리 행사</th><th>동행 요청</th><th>동행 완료</th><th>인증</th></tr>` + (Object.entries(by).sort((a, b) => b[1].bf - a[1].bf).map(([h, o]) => `<tr><td><b>${esc(h)}</b></td><td>${o.n}</td><td>${o.bf}</td><td>${o.req}</td><td>${o.done}</td><td>${o.bf >= 2 ? '<span class="status 승인">배리어프리 인증 주최</span>' : `<span class="note">배리어프리 행사 ${2 - o.bf}번 더</span>`}</td></tr>`).join('') || '<tr><td colspan="6" class="note">등록된 행사가 없어요</td></tr>');
+  $('bfT').innerHTML = `<tr><th>주최</th><th>등록 행사</th><th>배리어프리 행사</th><th>동행 요청</th><th>동행 완료</th><th>인증</th></tr>` + (Object.entries(by).sort((a, b) => b[1].bf - a[1].bf).map(([h, o]) => `<tr><td class="nw"><b>${esc(h)}</b></td><td>${o.n}</td><td>${o.bf}</td><td>${o.req}</td><td>${o.done}</td><td class="nw">${o.bf >= 2 ? '<span class="status 승인">배리어프리 인증 주최</span>' : `<span class="note">${2 - o.bf}번 더</span>`}</td></tr>`).join('') || '<tr><td colspan="6" class="note">등록된 행사가 없어요</td></tr>');
+  const m = matches.find(x => x.id === openId.cert); if (!m) openId.cert = null; showDet('cert'); if (!m) return;
+  const h = helpers.find(x => x.id === m.helper), far = farStart(m), t5 = t => new Date(t).toTimeString().slice(0, 5);
+  $('cert-det').innerHTML = `${backBtn('cert')}<article class="det"><div class="tags">${approved(m) ? `<span class="ok">승인 ${esc(m.cert?.no || '')}</span>` : '<span class="y">승인 대기</span>'}<span>${esc(m.cat)}</span>${m.sample ? '<span>예시</span>' : ''}</div>
+    <h2 tabindex="-1">${esc(m.title)}</h2>
+    ${kv([['도운 학생', `${esc(hName(m.helper))}${h?.dept ? ` <span class="note">${esc(h.dept)}</span>` : ''}`], ['도움받은 학생', `${esc(m.by)}${m.confirmedBy ? ' · 확인함' : ' · <span class="warn">확인 전</span>'}`], ['활동일', fmtDate(m.start?.t || m.when)], ['시간', m.start ? `${t5(m.start.t)}~${m.end ? t5(m.end.t) : ''}` : ''], ['인정 시간', `<b>${m.hours || 0}시간</b>`], ['시작 위치', m.start?.d != null ? `약속 장소에서 ${m.start.d}m${far ? ' <span class="warn">확인 필요</span>' : ''}` : '기록 없음'], ['장소', esc(PLACE_NAME[m.place] || '')]])}
+    <div class="acts">${approved(m) ? `<button class="btn" data-view="${m.id}">확인서 보기</button>` : `<button class="btn" data-issue="${m.id}">승인하고 확인서 발급</button><button class="btn alt" data-reject="${m.id}">반려</button>`}</div></article>`;
 }
-$('cT').onclick = e => {
-  const b = e.target.closest('button'); if (!b) return; const m = matches.find(x => x.id === (b.dataset.issue || b.dataset.view || b.dataset.reject));
-  if (b.dataset.issue) {
-    m.approved = Date.now(); m.cert = { no: m.sample ? 'DEMO-'+m.id : nextCertNo(matches), t: Date.now() };
-    const h = helpers.find(x => x.id === m.helper); if (h) { h.hours = Math.round((h.hours + (m.hours || 0)) * 10) / 10; h.done++; DB.save('helpers', helpers) }
-    DB.save('matches', matches); renderAll(); toast('승인했어요. 봉사시간이 쌓이고 확인서가 도운 학생에게 보여요');
-  }
-  if (b.dataset.reject) { if (!confirm('이 활동을 반려할까요? 도운 학생에게 다시 확인을 요청해요.')) return; m.status = 'ended'; m.log = [...(m.log || []), { t: Date.now(), s: 'rejected', by: '센터' }]; DB.save('matches', matches); renderAll(); toast('반려했어요') }
+$('cf').onclick = e => { const b = e.target.closest('[data-cf]'); if (b) { cf = b.dataset.cf; renderCert() } };
+$('cert-det').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return; const m = matches.find(x => x.id === (b.dataset.issue || b.dataset.view || b.dataset.reject)); if (!m) return;
+  if (b.dataset.issue) { approve(m); DB.save('helpers', helpers); DB.save('matches', matches); renderAll(); toast('승인했어요. 봉사시간이 쌓이고 확인서가 도운 학생에게 보여요') }
+  if (b.dataset.reject) { if (!confirm('이 활동을 반려할까요? 도운 학생에게 다시 확인을 요청해요.')) return; m.status = 'ended'; m.log = [...(m.log || []), { t: Date.now(), s: 'rejected', by: '센터' }]; DB.save('matches', matches); openId.cert = null; renderAll(); toast('반려했어요') }
   if (b.dataset.view) { $('certBox').innerHTML = certHTML(m, helpers.find(h => h.id === m.helper)); $('certDlg').showModal() }
+};
+$('bulkOk').onclick = () => {
+  const list = matches.filter(easy); if (!list.length) return;
+  if (!confirm(`도움받은 학생이 확인하고 위치 기록에 문제가 없는 활동 ${list.length}건을 승인할까요?`)) return;
+  list.forEach(approve); DB.save('helpers', helpers); DB.save('matches', matches); renderAll(); toast(`${list.length}건을 승인했어요`);
 };
 /* 드림패스 마일리지·봉사시간 등록용 파일. 학교 시스템 양식에 맞춰 열을 바꿔 쓰면 된다 */
 $('csvDream').onclick = () => {
@@ -181,8 +288,13 @@ $('printRep').onclick = () => print();
 
 /* ---------- 공통 ---------- */
 function renderAll() {
-  $('demoNotice').hidden = ![reports,matches,helpers,supports,meetups].some(group=>group.some(x=>x.sample));
-  renderSOS(); renderDash(); renderMatch(); renderSup(); renderCert(); $('aiStat').textContent = AI.label(); $('pModel').textContent = AI.label() }
+  renderSOS(); renderDash(); renderBld(); renderMatch(); renderSup(); renderCert(); renderBadges(); $('aiStat').textContent = AI.label(); $('pModel').textContent = AI.label() }
+/* 메뉴 옆 처리할 일 숫자, 탭 제목에도 합계 */
+function renderBadges() {
+  const n = { dash: sos.filter(a => a.status === 'active').length + reports.filter(r => r.open && r.sev >= 3).length, match: matches.filter(m => m.status === 'open').length, sup: supports.filter(s => s.status === '접수' || s.status === '검토 중').length, cert: matches.filter(m => m.status === 'done' && !approved(m)).length };
+  for (const [k, v] of Object.entries(n)) { const el = $('nb-' + k); el.hidden = !v; el.textContent = v > 99 ? '99+' : v; el.setAttribute('aria-label', `처리할 일 ${v}건`) }
+  const sum = Object.values(n).reduce((a, b) => a + b, 0); document.title = (sum ? `(${sum}) ` : '') + '베프캠퍼스 · 장애학생지원센터 관리자';
+}
 let lastSos = sos.filter(a => a.status === 'active').length;
 onBus(ev => {
   if (ev.local) return;
@@ -196,7 +308,7 @@ onBus(ev => {
 setInterval(renderSOS, 30000);
 if (/[?&]debug/.test(location.search)) $('aiPanel').hidden = false;
 renderAll();
-const h0 = location.hash.slice(1); if (['dash', 'match', 'sup', 'cert', 'rep'].includes(h0)) tab(h0);
+const h0 = location.hash.slice(1); if (VIEWS.includes(h0)) tab(h0);
 /* 관리자 암호: 서버의 ADMIN_CODE와 맞아야 화면을 연다. 설정되지 않았으면 열되 경고를 보여 준다 */
 async function gate(code) { const r = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'admin', code }) }); return r.json().catch(() => ({})) }
 function openAdmin(warn) { $('adminShell').hidden = false; $('gateWarn').hidden = !warn; if ($('gate').open) $('gate').close(); AI.init().then(renderAll); loadCampus().then(() => map.fit()) }
