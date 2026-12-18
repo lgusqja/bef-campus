@@ -448,6 +448,8 @@ $('chat').addEventListener('click', e => {
 ['명진관 가는 길', '여기 어디야', '신공학관 5층 엘리베이터', '시험시간 연장 신청'].forEach(c => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = c; b.onclick = () => ask(c); $('chips').append(b) });
 const ask = (q, box) => vAct(q) ? null : followUp(q) ? (addMsg(box || ($('v-support').classList.contains('on') ? 'supChat' : 'chat'), 'u', esc(q)), afterReply(Promise.resolve())) : assist(q, box);
 $('askForm').onsubmit = e => { e.preventDefault(); ask($('askIn').value, 'chat'); $('askIn').value = '' };
+/* 홈의 입력창: 길 찾기 화면으로 넘어가 같은 대화에 이어서 묻는다 */
+$('homeAsk').onsubmit = e => { e.preventDefault(); const q = $('homeIn').value.trim(); if (!q) return; $('homeIn').value = ''; tab('assist'); ask(q, 'chat') };
 
 /* 음성 입력: 어느 화면에서나 스페이스 바 또는 마이크 버튼. 연속 대화를 켜면 답을 다 읽은 뒤 다시 듣는다 */
 let rec = null, listening = false, heardTxt = '', convo = store.get('convo', false);

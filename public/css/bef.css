@@ -514,3 +514,4 @@ h2.sec{font-size:20px}
 .erow.acad .acc{flex:none;white-space:nowrap}
 a.link{font-size:13px;color:var(--mute);text-decoration:none}
 .erow.acad .acc:not(.good){background:var(--card);color:var(--mute)}
+#homeAsk{margin-bottom:12px}
