@@ -981,3 +981,29 @@ nav.side .nb.mute{background:var(--card);color:var(--mute)}
 .shell .kpis{grid-template-columns:repeat(auto-fit,minmax(0,1fr));grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
 @media(max-width:980px){.shell .kpis{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}}
 .shell .report .kpis.rk{grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}
+.brd summary small{flex:none;color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+.brd .mc{gap:12px}
+.bd{display:grid;gap:6px;margin:0;padding-top:12px;border-top:1px solid var(--line);font-size:15px}
+.bd div{display:flex;gap:12px}.bd dt{width:84px;flex:none;color:var(--mute)}.bd dd{margin:0;min-width:0}
+.bnote{margin:0;font-size:15px;line-height:1.6;white-space:pre-wrap}
+/* 행사 달력 */
+.cal{background:var(--surface);border-radius:20px;box-shadow:var(--sh);padding:16px}
+.calhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.calhead b{font-size:18px}
+.calnav{border:0;background:none;color:var(--ink);width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
+.calnav:hover{background:var(--card)}.calnav svg{width:20px;height:20px}.calnav.prev svg{transform:rotate(180deg)}
+.calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.calgrid .dow{text-align:center;font-size:13px;font-weight:600;color:var(--mute);padding:6px 0}
+.cday{border:0;background:none;color:var(--ink);min-height:48px;border-radius:12px;display:grid;justify-items:center;align-content:center;gap:3px;padding:4px 0}
+.cday b{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.cday:hover{background:var(--card)}
+.cday.today b{color:var(--brand-text);font-weight:800}
+.cday[aria-pressed=true]{background:var(--brand);color:var(--brand-ink)}.cday[aria-pressed=true] b{color:inherit}
+.cday .dots{display:flex;gap:3px;height:6px}
+.cday .dots i,.callegend i{width:6px;height:6px;border-radius:50%;background:var(--mute);display:inline-block}
+.cday .dots i.e,.callegend i.e{background:var(--brand)}
+.cday[aria-pressed=true] .dots i{background:currentColor}
+.callegend{display:flex;align-items:center;gap:14px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
+.callegend span{display:inline-flex;align-items:center;gap:6px}.callegend a{margin-left:auto;font-size:13px}
+.crow{display:grid;gap:2px;background:var(--surface);border-radius:16px;box-shadow:var(--sh);padding:12px 16px}
+.crow b{font-size:15px}.crow small{color:var(--mute);font-size:13px}
+.calnone{margin:0;padding:8px 4px}
