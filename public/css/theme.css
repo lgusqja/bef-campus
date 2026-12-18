@@ -266,3 +266,4 @@ body.g-way footer{max-width:1320px}
 .checks input{position:absolute;opacity:0;width:1px;height:1px}
 .checks label:has(input:focus-visible){outline:3px solid var(--pri);outline-offset:2px}
 .checks label:has(input:checked)::before{content:"✓";font-weight:800;margin-right:2px}
+@media(max-width:760px){header.top .hin{flex-wrap:nowrap;gap:8px}.logo{font-size:19px;gap:8px}.logo small{display:none}.hero2 h1{font-size:24px}}
