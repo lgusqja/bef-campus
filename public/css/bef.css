@@ -438,3 +438,25 @@ body.has-sub .view>h1,body.has-sub .pagehead h1{position:absolute;width:1px;heig
 body.has-sub .pagehead{justify-content:flex-end;margin:-62px 0 18px;pointer-events:none;min-height:44px}
 body.has-sub .pagehead .btn{pointer-events:auto}
 body.has-sub .pagehead:not(:has(.btn)){display:none}
+
+/* ================= 첫 페이지(로그인 전 소개) ================= */
+body.is-landing{display:block;background:var(--surface)}
+body.is-landing .rail,body.is-landing .shell2,body.is-landing>footer,body.is-landing .fab{display:none!important}
+.landing{color:var(--ink)}
+.lhero{position:relative;min-height:min(82vh,760px);display:flex;flex-direction:column;justify-content:space-between;padding:0 clamp(20px,5vw,72px) clamp(36px,7vh,80px);color:#fff;background:linear-gradient(180deg,rgb(20 12 4/.55) 0%,rgb(20 12 4/.15) 35%,rgb(20 12 4/.7) 100%),url(/img/hero.jpg) center/cover no-repeat #3a2a1c}
+.lnav{display:flex;align-items:center;gap:clamp(14px,2.4vw,30px);padding:clamp(18px,4vh,40px) 0}
+.lnav a{color:#fff;text-decoration:none;font-size:17px;font-weight:400;opacity:.92}
+.lnav a:hover{opacity:1;text-decoration:underline}
+.lnav .lbrand{font-size:30px;font-weight:600;letter-spacing:-.03em;opacity:1}
+.lbtn{border:0;background:var(--brand);color:var(--brand-ink);font-weight:700;font-size:17px;padding:16px 30px;border-radius:2px;min-height:54px}
+.lbtn:hover{filter:brightness(1.06)}
+.lhero h1{font-size:clamp(34px,6.2vw,76px);font-weight:500;line-height:1.22;letter-spacing:-.035em;max-width:16em;text-shadow:0 2px 24px rgb(0 0 0/.35)}
+.lbody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,6vw,96px);padding:clamp(48px,9vh,96px) clamp(20px,5vw,72px);max-width:1440px;margin:0 auto}
+.lbody h2{font-size:clamp(28px,3.6vw,48px);font-weight:500;line-height:1.3;letter-spacing:-.035em;margin-bottom:32px}
+.lfeat{list-style:none;margin:0;padding:0;display:grid;align-content:start}
+.lfeat li{display:grid;gap:4px;padding:22px 0;border-top:1px solid var(--line)}
+.lfeat li:last-child{border-bottom:1px solid var(--line)}
+.lfeat b{font-size:20px;font-weight:600;letter-spacing:-.02em}
+.lfeat span{color:var(--mute);font-size:16.5px}
+.lfoot{padding:0 clamp(20px,5vw,72px) 40px;max-width:1440px;margin:0 auto;font-size:13px;color:var(--mute)}
+@media(max-width:760px){.lbody{grid-template-columns:minmax(0,1fr)}.lnav a:not(.lbrand){display:none}.lnav .lbrand{font-size:24px}.lbtn{padding:12px 20px;min-height:48px;font-size:15.5px}.lhero{min-height:76vh}}
