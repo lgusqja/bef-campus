@@ -36,8 +36,9 @@
     <div class="todo" id="todo"></div>
     <div class="kpis" id="kpis"></div>
     <div class="grid2 dgrid" id="dashGrid">
-      <div class="panel"><h2>캠퍼스 지도</h2><div class="mapbox dway-box"><iframe class="dway-frame" id="dioFrame" title="동국대 3D 캠퍼스 지도" allow="fullscreen"></iframe><svg id="map" aria-hidden="true"></svg><div class="zm" hidden><button id="zIn" tabindex="-1">+</button><button id="zOut" tabindex="-1">−</button><button id="zFit" tabindex="-1">전체</button></div></div></div>
-      <div><h2>시설 개선 우선순위</h2><div class="list" id="hot" style="margin-top:0"></div></div>
+      <div class="panel"><h2>캠퍼스 지도 <span class="mkey"><i class="r"></i>통행 막힘 <i class="w"></i>공사·점검·제보 <i class="m"></i>엘리베이터 없음</span></h2><div class="mapbox dway-box"><iframe class="dway-frame" id="dioFrame" title="동국대 3D 캠퍼스 지도" allow="fullscreen"></iframe><svg id="map" aria-hidden="true"></svg><div class="zm" hidden><button id="zIn" tabindex="-1">+</button><button id="zOut" tabindex="-1">−</button><button id="zFit" tabindex="-1">전체</button></div></div></div>
+      <div class="side-col"><h2>이동에 영향 있는 곳</h2><div class="plist" id="affect"></div><p class="note" id="noElev"></p>
+        <h2 id="hotH">시설 개선 우선순위</h2><div class="list" id="hot"></div></div>
     </div>
     <h2 id="repH">미해결 제보</h2><div class="plist" id="repT"></div>
     <details class="fold"><summary>확인된 상시 장벽 <span class="note"><a href="https://www.donggukmedia.com/news/articleView.html?idxno=83730" target="_blank" rel="noopener">동대신문 르포(2025.04)</a></span></summary><div class="wrapt"><table class="t"><tbody id="known"></tbody></table></div></details>

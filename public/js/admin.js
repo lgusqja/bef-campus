@@ -51,8 +51,13 @@ function renderDash() {
   $('todo').innerHTML = todo.map(([n, t, v, c, anchor, f, sfv]) => anchor ? `<a class="${c}" href="#${anchor}" data-scroll="${anchor}" onclick="event.preventDefault();document.getElementById('${anchor}').scrollIntoView({behavior:'smooth'})"><b>${n}</b><span>${t}</span></a>` : `<button class="${c}" data-goto="${v}"${f ? ` data-mf="${f}"` : ''}${sfv ? ` data-sf="${sfv}"` : ''}><b>${n}</b><span>${t}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`).join('') || '<p class="todo-none">지금 처리할 일이 없어요</p>';
   $('kpis').innerHTML = k.map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('');
   const h = heat(), max = Math.max(1, ...Object.values(h));
-  $('dashGrid').classList.toggle('solo', !open.length);
-  $('hot').innerHTML = Object.entries(h).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([p, v], i) => { const rs = open.filter(r => r.place === p); return `<div class="card"><div class="row"><b style="font-size:20px">${i + 1}</b><b style="flex:1">${esc(PLACE_NAME[p])}</b><span class="note">제보 ${rs.length} · 공감 ${rs.reduce((a, r) => a + (r.likes || 0), 0)}</span></div><div class="bar" style="margin:8px 0"><i style="width:${v / max * 100}%"></i></div><div class="note">${rs.map(r => esc(r.cat)).join(', ')}</div></div>` }).join('') || '<div class="empty">미해결 제보 없음</div>';
+  /* 이동에 영향 있는 곳: 학교 통제 + 학생 제보(우회 필요 이상). 엘리베이터가 원래 없는 건물은 따로 한 줄로 */
+  const bys = dioBadges(), moving = Object.entries(bys).map(([p, a]) => [p, a.filter(x => x[1] !== 'm')]).filter(([, a]) => a.length);
+  const noEl = Object.entries(bys).filter(([, a]) => a.some(x => x[1] === 'm')).map(([p]) => PLACE_NAME[p]);
+  $('affect').innerHTML = moving.map(([p, a]) => `<button class="prow" data-bld="${p}"><span class="pm"><b>${esc(PLACE_NAME[p])}</b></span><span class="tgs">${a.map(([t, k]) => `<span class="sev ${k === 'r' ? 'sev3' : 'sev2'}">${esc(t)}</span>`).join('')}</span>${CHEV}</button>`).join('') || '<div class="empty">지금 이동에 영향 있는 곳 없음</div>';
+  $('noElev').textContent = noEl.length ? `엘리베이터 없음: ${noEl.join(', ')}` : '';
+  $('hot').innerHTML = Object.entries(h).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([p, v], i) => { const rs = open.filter(r => r.place === p); return `<div class="card"><div class="row"><b style="font-size:20px">${i + 1}</b><b style="flex:1">${esc(PLACE_NAME[p])}</b><span class="note">제보 ${rs.length} · 공감 ${rs.reduce((a, r) => a + (r.likes || 0), 0)}</span></div><div class="bar" style="margin:8px 0"><i style="width:${v / max * 100}%"></i></div><div class="note">${rs.map(r => esc(r.cat)).join(', ')}</div></div>` }).join('') || '';
+  $('hotH').hidden = !$('hot').innerHTML;
   $('known').innerHTML = ACCESS.filter(x => x.place !== 'hakseul').map(x => `<tr><td class="nw">${esc(PLACE_NAME[x.place])}</td><td class="nw"><b>${esc(x.cat)}</b></td><td>${esc(x.text)}</td></tr>`).join('') + PAST_CLOSURES.map(c => `<tr><td class="nw">정문·중문</td><td class="nw"><b>지난 통제</b><div class="note">${esc(c.period)}</div></td><td>${esc(c.label)}. ${esc(c.text)} <span class="note">(${c.src.name} ${c.src.date} · 현재 상태 확인 필요)</span></td></tr>`).join('');
   $('repT').innerHTML = open.sort((a, b) => b.sev - a.sev || (b.likes || 0) - (a.likes || 0)).map(r => `<div class="prow"><span class="sev sev${r.sev}">${SEVT[r.sev]}</span><span class="pm"><span class="pt"><b>${esc(PLACE_NAME[r.place])}</b><span class="who2">${esc(r.cat)}</span></span><span class="ps">${esc(r.summary)}${r.advice ? ` · 대안: ${esc(r.advice)}` : ''}</span></span><span class="pr">공감 ${r.likes || 0}<br>${ago(r.t)}</span><button class="btn alt sm" data-fix="${r.id}">해결 처리</button></div>`).join('') || '<div class="empty">미해결 제보 없음</div>';
   map.reports = reports; map.sos = sos; map.heat = h; map.blocks = buildBlocks(reports, closures); map.draw();
@@ -66,7 +71,7 @@ $('clPlace').innerHTML = placeOptions('wonheung');
 map.onPoint = ll => { map.pin = ll; map.draw(); $('clPin').innerHTML = `<b>지도에서 고른 지점</b> (${ll.map(v => v.toFixed(5)).join(', ')}) <button type="button" class="btn alt sm" id="clPinX">지점 지우기</button>`; $('clPinX').onclick = () => { map.pin = null; map.draw(); $('clPin').textContent = '대시보드 지도에서 지점 선택 가능' } };
 /* ---------- 건물 상태: 모든 건물을 한 줄씩, 엘리베이터 고장·공사·출입구 폐쇄를 바로 켜고 끈다 ---------- */
 /* 켜면 closures에 통제를 하나 추가하고, 끄면 그 건물·종류의 통제에 off 시각을 남긴다(기존 필드 그대로) */
-const TG = [['elevator', '엘리베이터 고장', '엘리베이터 운행 중지'], ['construction', '공사', '공사'], ['barrier', '출입구 폐쇄', '통로 폐쇄']];
+const TG = [['elevator', '엘리베이터 고장', '엘리베이터 운행 중지'], ['construction', '공사·점검', '공사·시설 점검'], ['barrier', '출입구 폐쇄', '통로 폐쇄']];
 const liveCl = () => { const now = Date.now(); return closures.filter(c => !c.off && !(c.until && c.until < now)) };
 const noElev = p => ACCESS.some(a => a.place === p && a.cat === '엘리베이터 없음');
 let bfil = 'all';
@@ -117,6 +122,7 @@ function showDet(sec) {
   document.querySelector(`#v-${sec} > h1`).hidden = !!id;
 }
 document.addEventListener('click', e => {
+  const bl = e.target.closest('[data-bld]'); if (bl) { $('bq').value = PLACE_NAME[bl.dataset.bld]; bfil = 'all'; renderBld(); tab('bld'); scrollTo(0, 0); return }
   const o = e.target.closest('[data-open]'); if (o) { const [sec, id] = o.dataset.open.split(':'); openId[sec] = id; renderAll(); scrollTo(0, 0); $(sec + '-det').querySelector('h2')?.focus(); return }
   const b = e.target.closest('[data-back]'); if (b) { const sec = b.dataset.back; const id = openId[sec]; openId[sec] = null; renderAll(); document.querySelector(`[data-open="${sec}:${id}"]`)?.focus() }
 });
@@ -288,7 +294,7 @@ $('printRep').onclick = () => print();
 
 /* ---------- 공통 ---------- */
 function renderAll() {
-  renderSOS(); renderDash(); renderBld(); renderMatch(); renderSup(); renderCert(); renderBadges(); $('aiStat').textContent = AI.label(); $('pModel').textContent = AI.label() }
+  renderSOS(); renderDash(); renderBld(); try { decorateDio() } catch (e) { } renderMatch(); renderSup(); renderCert(); renderBadges(); $('aiStat').textContent = AI.label(); $('pModel').textContent = AI.label() }
 /* 메뉴 옆 처리할 일 숫자, 탭 제목에도 합계 */
 function renderBadges() {
   const n = { dash: sos.filter(a => a.status === 'active').length + reports.filter(r => r.open && r.sev >= 3).length, match: matches.filter(m => m.status === 'open').length, sup: supports.filter(s => s.status === '접수' || s.status === '검토 중').length, cert: matches.filter(m => m.status === 'done' && !approved(m)).length };
@@ -313,8 +319,44 @@ const h0 = location.hash.slice(1); if (VIEWS.includes(h0)) tab(h0);
 async function gate(code) { const r = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'admin', code }) }); return r.json().catch(() => ({})) }
 /* 대시보드 지도는 학생 앱 길 찾기와 같은 팀 디오라마(/3d/diorama.html). 3D 장면은 화면에 보일 때 크기를 재므로 보일 때 한 번만 불러온다.
    통제·제보 계산(buildBlocks)은 숨긴 SVG 지도 객체로 계속 한다 */
-function loadDio() { const f = $('dioFrame'); if (!f.src && f.clientWidth > 0) f.src = '/3d/diorama.html?embed=1' }
+function loadDio() { const f = $('dioFrame'); if (!f.src && f.clientWidth > 0) { f.src = '/3d/diorama.html?embed=1'; f.addEventListener('load', () => { decorateDio(); setInterval(decorateDio, 3000) }, { once: true }) } }
 new ResizeObserver(loadDio).observe($('dioFrame'));
+/* 디오라마의 건물 라벨(같은 출처 iframe 안의 HTML 버튼) 위에 장애학생 이동에 영향을 주는 상태를 배지로 붙인다.
+   디오라마 파일은 건드리지 않고, 라벨을 이름으로 찾아 그 위에 얹는다. 3초마다 다시 맞춘다(라벨이 다시 그려져도 따라감) */
+const nm = s => String(s || '').replace(/\s+/g, '');
+/* 배지 색은 bef.css 변수(밝은 값)를 읽어 쓴다. 디오라마는 밝은 화면이라 밝은 테마 값으로 고정 */
+const cssColor = v => { const e = document.createElement('i'); e.style.cssText = `color-scheme:light;color:var(${v})`; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c };
+const SEVK = {}; const sevk = k => SEVK[k] ||= cssColor({ r: '--red', w: '--warn', m: '--mute' }[k]);
+function dioBadges() {
+  const live = liveCl(), by = {};
+  const add = (p, t, k) => (by[p] ||= []).push([t, k]);
+  for (const c of live) add(c.place, { elevator: '엘리베이터 고장', construction: '공사·점검', barrier: '출입구 폐쇄' }[c.kind], c.kind === 'construction' ? 'w' : 'r');
+  for (const p of new Set(reports.filter(r => r.open && r.sev >= 2).map(r => r.place))) { const n = reports.filter(r => r.open && r.place === p).length; add(p, `제보 ${n}`, 'w') }
+  for (const a of ACCESS) if (a.cat === '엘리베이터 없음' && !(by[a.place] || []).some(x => x[0] === '엘리베이터 없음')) add(a.place, '엘리베이터 없음', 'm');
+  return by;
+}
+let dioLayer = null, dioLoop = 0, dioWin = null;
+const dioLinks = [];
+function decorateDio() {
+  const f = $('dioFrame'), d = f.contentDocument, w = f.contentWindow;
+  if (!f.src || !d?.body || !/diorama/.test(w.location.pathname)) return;
+  if (dioWin !== w) { dioWin = w; dioLoop = 0; dioLayer = null }
+  if (!d.getElementById('bf-badge-css')) { const st = d.createElement('style'); st.id = 'bf-badge-css'; st.textContent = `#bf-layer{position:fixed;inset:0;pointer-events:none;z-index:50}.bf-bd{position:fixed;transform:translate(-50%,calc(-100% - 4px));display:flex;gap:3px;pointer-events:auto;white-space:nowrap}.bf-bd button{border:0;border-radius:999px;padding:3px 10px;font:800 12px/1.4 "NanumSquare Neo",sans-serif;color:#fff;cursor:pointer;box-shadow:0 2px 6px rgb(0 0 0/.25)}`; d.head.append(st) }
+  if (!dioLayer || !dioLayer.isConnected) { dioLayer = d.createElement('div'); dioLayer.id = 'bf-layer'; d.body.append(dioLayer) }
+  const by = dioBadges(), byName = {}; for (const [p, arr] of Object.entries(by)) byName[nm(PLACE_NAME[p])] = [p, arr];
+  const labs = d.querySelectorAll('button.glass'), sig = JSON.stringify(by) + labs.length;
+  if (dioLayer.dataset.sig === sig && dioLinks.every(([l]) => l.isConnected)) return; dioLayer.dataset.sig = sig;
+  dioLayer.textContent = ''; dioLinks.length = 0;
+  for (const lab of labs) {
+    const hit = byName[nm(lab.textContent)]; if (!hit) continue;
+    const box = d.createElement('div'); box.className = 'bf-bd';
+    box.innerHTML = hit[1].map(([t, k]) => `<button type="button" style="background:${sevk(k)}" title="${esc(PLACE_NAME[hit[0]])} 상태 보기">${esc(t)}</button>`).join('');
+    box.onclick = e => { e.stopPropagation(); $('bq').value = PLACE_NAME[hit[0]]; bfil = 'all'; renderBld(); tab('bld'); scrollTo(0, 0) };
+    dioLayer.append(box); dioLinks.push([lab, box]);
+  }
+  /* 라벨은 카메라가 움직일 때마다 자리를 바꾸므로 매 프레임 라벨 위로 따라 붙인다 */
+  if (!dioLoop) { const step = () => { for (const [lab, box] of dioLinks) { const r = lab.getBoundingClientRect(), vis = lab.isConnected && r.width > 0 && getComputedStyle(lab).display !== 'none' && getComputedStyle(lab).visibility !== 'hidden'; box.style.display = vis ? 'flex' : 'none'; if (vis) { box.style.left = r.left + r.width / 2 + 'px'; box.style.top = r.top + 'px' } } dioLoop = w.requestAnimationFrame(step) }; dioLoop = w.requestAnimationFrame(step) }
+}
 function openAdmin(warn) { $('adminShell').hidden = false; $('gateWarn').hidden = !warn; if ($('gate').open) $('gate').close(); AI.init().then(renderAll); loadCampus().then(() => map.fit()) }
 (async () => {
   try { const r = await gate(sessionStorage.getItem('bef.admin') || ''); if (r.ok) return openAdmin(r.open) } catch (e) { return openAdmin(true) }
