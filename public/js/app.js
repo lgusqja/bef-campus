@@ -108,7 +108,7 @@ $('loginForm').onsubmit = async e => {
   if (role === 'helper') { const h = { id: uid('h'), name: user.name, dept: '동국대학교', skills: picks, manner: 5, hours: 0, done: 0, rate: 1, verified: true, near: 'newEng' }; helpers.push(h); DB.save('helpers', helpers); user.hid = h.id }
   finishLogin();
 };
-function finishLogin() { showLanding(false); setUser(user); voice.set(user.type !== 'deaf'); syncVoice(); $('login').close(); syncHeader(); renderAll(); say(`${user.name}님, 베프캠퍼스에 오신 걸 환영해요.`) }
+function finishLogin() { setUser(user); voice.set(user.type !== 'deaf'); syncVoice(); $('login').close(); syncHeader(); renderAll(); say(`${user.name}님, 베프캠퍼스에 오신 걸 환영해요.`) }
 
 /* ================= 홈 ================= */
 const ICON = {
@@ -801,7 +801,7 @@ function renderProfile() {
   <div class="grid3"><label>과목<input type="text" name="c" required></label><label>건물<select name="p">${placeOptions('newEng')}</select></label><label>호실<input type="text" name="room" placeholder="예: 3173호"></label></div><button class="btn sm">수업 추가</button></form></div>
   <div class="row" style="margin-top:16px"><button class="btn alt" id="pfSet">개발자 설정</button><button class="btn alt" id="pfOut">로그아웃</button></div>`;
   $('pfSave').onclick = () => { const v = [...$('pfNeeds').querySelectorAll('input:checked')].map(i => i.value); if (isHelper(user)) { user.skills = v; if (h) { h.skills = v; DB.save('helpers', helpers) } } else { user.needs = v; user.guardian = $('pfGuard').value } setUser(user); toast('저장했어요') };
-  $('pfOut').onclick = () => { localStorage.removeItem('bef.user'); localStorage.removeItem('bef.timetable'); TT = []; user = null; syncHeader(); renderAll(); showLanding(true) };
+  $('pfOut').onclick = () => { localStorage.removeItem('bef.user'); localStorage.removeItem('bef.timetable'); TT = []; user = null; syncHeader(); renderAll(); openLogin() };
   $('pfSet').onclick = openSettings;
   $('ttForm').onsubmit = e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); TT.push({ d: f.d, t: f.t.padStart(5, '0'), e: f.e.padStart(5, '0'), c: f.c.trim(), p: f.p, room: `${PLACE_NAME[f.p]} ${f.room.trim()}`.trim() }); store.set('timetable', TT); renderProfile(); toast('수업을 추가했어요') };
   $('ttList').onclick = e => { const b = e.target.closest('[data-tt-del]'); if (!b) return; TT.splice(+b.dataset.ttDel, 1); store.set('timetable', TT); renderProfile() };
@@ -857,10 +857,7 @@ if (/[?&]debug/.test(location.search)) $('aiPanel').hidden = false;
 renderAll();
 const h0 = location.hash.slice(1); tab(VIEWS.includes(h0) ? h0 : 'home');
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (VIEWS.includes(h) && !$('v-' + h).classList.contains('on')) tab(h) });
-/* 로그인 전에는 첫 페이지(소개)를 보여 준다 */
-const showLanding = on => { $('landing').hidden = !on; document.body.classList.toggle('is-landing', on); if (on) window.scrollTo(0, 0) };
-$('landing').addEventListener('click', e => { if (e.target.closest('[data-start]')) openLogin() });
-showLanding(!user);
+if (!user) openLogin();
 
 AI.init().then(syncHeader);
 initMap().then(() => { if (ROUTE) map.draw(); autoGPS(); renderTogether() });
