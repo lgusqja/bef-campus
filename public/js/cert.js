@@ -4,7 +4,7 @@ export function certHTML(m, h) {
   if(m.sample) return `<div class="printable"><h2>활동확인서 예시 · 증빙 불가</h2>
     <p>${esc(m.title)} · ${fmtDate(m.when)} · ${m.hours}시간</p>
     <p>${esc(h?.name)} · ${esc(h?.dept)}</p><p>시연용 가상 기록입니다.</p></div>`;
-  return `<div class="printable" style="border:3px double #111;padding:36px 40px;background:#fff;color:#111;font-family:Pretendard,system-ui">
+  return `<div class="printable" style="border:3px double #111;padding:36px 40px;background:#fff;color:#111;font-family:var(--font-sans)">
   <div style="display:flex;justify-content:space-between;font-size:13px"><span>발급번호 ${esc(m.cert?.no || '발급 대기')}</span><span>발급일 ${fmtDate(m.cert?.t || Date.now())}</span></div>
   <h1 style="text-align:center;font-size:34px;letter-spacing:.3em;margin:24px 0 28px">활동확인서</h1>
   <table style="width:100%;border-collapse:collapse;font-size:16px">${[

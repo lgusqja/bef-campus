@@ -154,6 +154,8 @@ AI 키가 없거나 호출이 실패하면 모든 기능이 정해진 시나리�
 
 ## 데이터와 저작권
 
+- [네이버 나눔스퀘어 네오](https://campaign.naver.com/nanumsquare_neo/) 가변 웹폰트를 사이트에서 직접 제공한다. [저작권 안내 및 SIL Open Font License 1.1](public/fonts/OFL.txt)
+
 - 지도 데이터 © OpenStreetMap 기여자, ODbL 1.0. 오프라인 지도는 seungmin718718/dongguk-diorama의 OSM 추출본을 가공했다.
 - 3D 디오라마: gomgi851/dongguk-diorama(three.js, MIT), seungmin718718/dongguk-diorama. 3DGS 뷰어: [GaussianSplats3D](https://github.com/mkkellogg/GaussianSplats3D)(MIT).
 - 시드 데이터의 학생, 매칭, 제보, 신청은 모두 가상이다. 경로는 지도 데이터 기준이라 실제 통행과 다를 수 있다. 학교 공식 서비스가 아니다.

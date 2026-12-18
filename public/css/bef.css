@@ -20,7 +20,7 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{scroll-padding-top:90px}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--font-sans);-webkit-font-smoothing:antialiased;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 a{color:var(--brand-text)}
@@ -34,7 +34,7 @@ p{margin:0}
 .lead{color:var(--mute);font-size:16px;max-width:60ch;margin:8px 0 24px}
 .note{font-size:14px;color:var(--mute);line-height:1.55}
 .warn{color:var(--red);font-weight:700}
-kbd{font:11px/1 Pretendard,system-ui;border:1px solid var(--line);border-radius:6px;padding:2px 4px;color:var(--mute);background:var(--surface)}
+kbd{font:11px/1 var(--font-sans);border:1px solid var(--line);border-radius:6px;padding:2px 4px;color:var(--mute);background:var(--surface)}
 
 /* ---------- 틀 ---------- */
 .rail{background:var(--surface)}
@@ -83,7 +83,7 @@ footer{font-size:13px;color:var(--mute);line-height:1.7}
   .logo small{display:none}
   #meName{display:none}#meBtn{padding:8px}
   nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-  nav.tabs .hin{display:grid;grid-template-columns:repeat(5,1fr)}
+  nav.tabs .hin{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
   nav.tabs button{flex-direction:column;gap:4px;font-size:12px;font-weight:600;padding:8px 2px 8px;min-height:58px;justify-content:center}
   nav.tabs button[aria-selected=true]{color:var(--brand-text)}
   .shell2{padding:20px 16px 150px;display:grid;gap:20px}
@@ -272,7 +272,7 @@ h2.sec{font-size:18px;margin-bottom:12px}
 .mapbox .zm{position:absolute;right:12px;top:12px;display:grid;gap:8px}
 .mapbox .zm button{width:44px;height:44px;border-radius:12px;border:0;background:var(--surface);color:var(--ink);font-weight:700;font-size:18px;box-shadow:var(--sh)}
 .m-campus{fill:light-dark(#d9eed6,#18261b)}
-.m-label{fill:currentColor;paint-order:stroke;stroke:var(--m-bg);cursor:pointer;font-family:Pretendard,system-ui}
+.m-label{fill:currentColor;paint-order:stroke;stroke:var(--m-bg);cursor:pointer;font-family:var(--font-sans)}
 .m-label.on{fill:var(--brand-ink);stroke:var(--brand)}
 .legend{display:flex;gap:12px;flex-wrap:wrap;padding:12px 20px;font-size:13px;color:var(--mute);border-top:1px solid var(--line)}
 .legend i{display:inline-block;width:18px;height:4px;vertical-align:middle;margin-right:4px;border-radius:2px}
@@ -516,7 +516,6 @@ a.link{font-size:13px;color:var(--mute);text-decoration:none}
 .erow.acad .acc:not(.good){background:var(--card);color:var(--mute)}
 #homeAsk{margin-bottom:12px}
 /* 내 시간표 */
-@media(max-width:860px){nav.tabs .hin{grid-template-columns:repeat(6,minmax(0,1fr))}}
 #v-timetable{min-width:0}
 #v-timetable .btn,#ttDialog button{min-height:44px}
 #ttNext{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:18px;padding:20px;background:var(--surface);border-radius:var(--r)}
