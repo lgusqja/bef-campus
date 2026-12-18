@@ -28,7 +28,8 @@ export function mountWay({ box, onFrom } = {}) {
   box.prepend(frame);
   // The 3D scene sizes its camera on load, so load it only once the map is on screen
   // (the map column is hidden outside the 길 찾기 tab).
-  const src = '/3d/diorama.html?embed=1&routes=1';
+  // 처음에는 컬러 모형으로 연다. 보행로 선은 지도 안 '경로' 버튼으로 켠다.
+  const src = '/3d/diorama.html?embed=1';
   const load = () => { if (!frame.src && frame.clientWidth > 0 && frame.clientHeight > 0) { frame.src = src; ro.disconnect() } };
   const ro = new ResizeObserver(load);
   ro.observe(frame);
