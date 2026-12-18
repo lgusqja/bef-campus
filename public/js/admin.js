@@ -1,11 +1,11 @@
 /* 베프캠퍼스 관리자 웹 (장애학생지원센터) */
-import { $, esc, uid, ago, fmtDate, DAYS, onBus, DB, say, toast, AI, pipe, run, PLACE_NAME } from './core.js';
-import { PL, loadCampus, createMap } from './map.js';
+import { $, esc, uid, ago, fmtDate, DAYS, onBus, DB, say, toast, AI, pipe, run, PLACE_NAME, placeOptions } from './core.js';
+import { PL, loadCampus, createMap, buildBlocks } from './map.js';
 import { recommend, FLOW } from './matchcore.js';
 import { certHTML, nextCertNo } from './cert.js';
 
-let reports, matches, helpers, supports, sos;
-const reload = () => { reports = DB.load('reports'); matches = DB.load('matches'); helpers = DB.load('helpers'); supports = DB.load('supports'); sos = DB.load('sos') };
+let reports, matches, helpers, supports, sos, closures;
+const reload = () => { reports = DB.load('reports'); matches = DB.load('matches'); helpers = DB.load('helpers'); supports = DB.load('supports'); sos = DB.load('sos'); closures = DB.load('closures') || [] };
 reload();
 const SEVC = ['', '#0047c8', '#e08a00', '#c4161c'], SEVT = ['', '불편', '우회 필요', '통행 불가'];
 const ST = Object.fromEntries(FLOW);
@@ -40,8 +40,22 @@ function renderDash() {
   const h = heat(), max = Math.max(1, ...Object.values(h));
   $('hot').innerHTML = Object.entries(h).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([p, v], i) => { const rs = open.filter(r => r.place === p); return `<div class="card"><div class="row"><b style="font-size:20px">${i + 1}</b><b style="flex:1">${esc(PLACE_NAME[p])}</b><span class="note">제보 ${rs.length} · 공감 ${rs.reduce((a, r) => a + (r.likes || 0), 0)}</span></div><div class="bar" style="margin:6px 0"><i style="width:${v / max * 100}%"></i></div><div class="note">${rs.map(r => esc(r.cat)).join(', ')}</div></div>` }).join('') || '<div class="empty">미해결 제보가 없어요</div>';
   $('repT').innerHTML = `<tr><th>심각도</th><th>건물</th><th>내용</th><th>영향</th><th>공감</th><th>접수</th><th></th></tr>` + open.sort((a, b) => b.sev - a.sev || (b.likes || 0) - (a.likes || 0)).map(r => `<tr><td><span class="tags"><span style="background:${SEVC[r.sev]};color:#fff;border-color:${SEVC[r.sev]}">${SEVT[r.sev]}</span></span></td><td>${esc(PLACE_NAME[r.place])}</td><td><b>${esc(r.cat)}</b><div>${esc(r.summary)}</div><div class="note">대안: ${esc(r.advice)}</div></td><td>${r.who.map(esc).join(', ')}</td><td>${r.likes || 0}</td><td>${ago(r.t)}</td><td><button class="btn alt sm" data-fix="${r.id}">해결 처리</button></td></tr>`).join('');
-  map.reports = reports; map.sos = sos; map.heat = h; map.draw();
+  map.reports = reports; map.sos = sos; map.heat = h; map.blocks = buildBlocks(reports, closures); map.draw();
+  const KIND = { elevator: '엘리베이터 운행 중지', construction: '공사 구간', barrier: '출입구·통로 폐쇄' }, now = Date.now();
+  const live = closures.filter(c => !c.off && !(c.until && c.until < now)), fromRep = map.blocks.filter(b => b.src === '제보');
+  $('clList').innerHTML = [...live.map(c => `<div class="card"><div class="row"><span class="tags" style="margin:0"><span class="r">${KIND[c.kind]}</span></span><b style="flex:1">${esc(c.label)}</b><button class="btn alt sm" data-cl-off="${c.id}">해제</button></div><div class="note">학교 등록 · ${ago(c.t)} · ${c.until ? new Date(c.until).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '까지' : '해제할 때까지'}</div></div>`),
+    ...fromRep.map(b => `<div class="card"><div class="row"><span class="tags" style="margin:0"><span class="r">${b.kind === 'elevator' ? '엘리베이터' : '공사·막힘'}</span></span><b style="flex:1">${esc(b.label)}</b></div><div class="note">학생 제보로 자동 반영 · 아래 미해결 제보에서 해결 처리하면 풀려요</div></div>`)].join('') || '<div class="empty">지금 통제 중인 곳이 없어요</div>';
 }
+$('clPlace').innerHTML = placeOptions('wonheung');
+map.onPoint = ll => { map.pin = ll; map.draw(); $('clPin').innerHTML = `<b>지도에서 고른 지점으로 등록해요</b> (${ll.map(v => v.toFixed(5)).join(', ')}) <button type="button" class="btn alt sm" id="clPinX">지점 지우기</button>`; $('clPinX').onclick = () => { map.pin = null; map.draw(); $('clPin').textContent = '건물 위치를 써요.' } };
+$('clForm').onsubmit = e => {
+  e.preventDefault(); const kind = $('clKind').value, place = $('clPlace').value, ll = map.pin || PL[place]?.ll;
+  if (!ll) return toast('지도 데이터에 이 건물 위치가 없어요. 지도에서 지점을 눌러 주세요', 'err');
+  const name = { elevator: '엘리베이터 운행 중지', construction: '공사', barrier: '통로 폐쇄' }[kind];
+  closures.unshift({ id: uid('c'), kind, place, ll, label: `${PLACE_NAME[place]} ${name}${$('clNote').value.trim() ? ' (' + $('clNote').value.trim() + ')' : ''}`, until: $('clUntil').value ? new Date($('clUntil').value).getTime() : null, t: Date.now() });
+  DB.save('closures', closures, 'closure'); map.pin = null; e.target.reset(); $('clPlace').value = place; renderAll(); toast('통제를 등록했어요. 학생 앱 경로에 바로 반영돼요');
+};
+$('clList').onclick = e => { const b = e.target.closest('[data-cl-off]'); if (!b) return; closures.find(c => c.id === b.dataset.clOff).off = Date.now(); DB.save('closures', closures, 'closure'); renderAll(); toast('통제를 해제했어요') };
 $('repT').onclick = e => { const b = e.target.closest('[data-fix]'); if (!b) return; reports.find(r => r.id === b.dataset.fix).open = false; DB.save('reports', reports); renderAll(); toast('해결 처리했어요. 학생 앱 경로 계산에서도 빠져요') };
 
 /* ---------- 매칭 관리 ---------- */

@@ -51,7 +51,7 @@ function nearestNode(ll, avoidRoad) { let best = null, bd = 1e9; for (const id o
 const COST = { short: { foot: 1, indoor: 1, road: 1, steps: 1 }, safe: { foot: 1, indoor: 1, road: 2.5, steps: 3 }, wheel: { foot: 1, indoor: 1, road: 1.4, steps: Infinity } };
 export const MODE_LABEL = { short: '최단 거리', safe: '차도·계단 피하기', wheel: '계단 없는 길' };
 function dijkstra(src, targets, mode, blocked) {
-  const C = COST[mode], dd = new Map([[src, 0]]), prev = new Map(), H = [[0, src]], tset = new Set(targets);
+  const C = COST[mode], bm = new Map(), dd = new Map([[src, 0]]), prev = new Map(), H = [[0, src]], tset = new Set(targets);
   const push = x => { H.push(x); let i = H.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (H[p][0] <= H[i][0]) break;[H[p], H[i]] = [H[i], H[p]]; i = p } };
   const pop = () => { const t = H[0], l = H.pop(); if (H.length) { H[0] = l; let i = 0; for (; ;) { let a = 2 * i + 1, b = a + 1, m = i; if (a < H.length && H[a][0] < H[m][0]) m = a; if (b < H.length && H[b][0] < H[m][0]) m = b; if (m === i) break;[H[m], H[i]] = [H[i], H[m]]; i = m } } return t };
   while (H.length) {
@@ -59,8 +59,8 @@ function dijkstra(src, targets, mode, blocked) {
     if (tset.has(u)) { const path = [u]; let x = u; while (prev.has(x)) { const e = prev.get(x); path.push(e.from); x = e.from } path.reverse(); return { path, edges: path.slice(1).map(id => prev.get(id)) } }
     for (const e of G.adj.get(u) || []) {
       const k = e.k === 'steps' && e.w.wc !== 'yes' ? 'steps' : e.k; let w = C[k]; if (!isFinite(w)) continue;
-      /* 열린 제보 근처(통행 불가)는 피한다 */
-      if (blocked.length) { const p = OSM.pts[e.to]; for (const b of blocked) if (dist(p, b.ll) < b.r) w *= b.mult }
+      /* 고장·공사 지점 반경 안의 길은 끊거나(Infinity) 비용을 올린다 */
+      if (blocked.length) { let m = bm.get(e.to); if (m === undefined) { m = 1; const p = OSM.pts[e.to]; for (const b of blocked) if (dist(p, b.ll) < b.r) m *= b.mult; bm.set(e.to, m) } if (!isFinite(m)) continue; w *= m }
       const nc = c + e.d * w; if (nc < (dd.get(e.to) ?? 1e18)) { dd.set(e.to, nc); prev.set(e.to, { from: u, ...e }); push([nc, e.to]) }
     }
   }
@@ -83,21 +83,55 @@ function makeSteps(r, endLL, dest, clock) {
   out.push({ t: `${dest.name}${last > 8 ? ` 출입구까지 약 ${last}m 남았어요` : ' 출입구에 도착했어요'}`, k: 'end', d: last, at: endLL });
   return out;
 }
-/* opts: {start:[lat,lon], mode, speed, clock, reports} */
+/* 고장·공사 통제 지점 목록: 학교가 등록한 통제 + 학생 제보.
+   엘리베이터 고장은 지도에 있는 가장 가까운 엘리베이터 위치로 붙이고, 공사·막힘은 제보 위치(없으면 건물 중심) 기준 */
+export function buildBlocks(reports = [], closures = [], now = Date.now()) {
+  if (!OSM) return [];
+  const elevNear = ll => { let b = null, bd = 150; for (const p of OSM.points) if (p.k === 'elevator') { const d = dist([p.lat, p.lon], ll); if (d < bd) { bd = d; b = [p.lat, p.lon] } } return b };
+  const out = [];
+  for (const c of closures) {
+    if (c.off || (c.until && c.until < now) || !c.ll) continue;
+    out.push({ id: c.id, ll: c.kind === 'elevator' ? (elevNear(c.ll) || c.ll) : c.ll, r: c.r || (c.kind === 'elevator' ? 18 : 25), kind: c.kind, hard: true, label: c.label, src: '학교', until: c.until, place: c.place });
+  }
+  for (const r of reports) {
+    if (!r.open) continue; const base = r.ll || PL[r.place]?.ll; if (!base) continue;
+    const isEl = /엘리베이터/.test(r.cat), isWork = /공사|경사로|출입문/.test(r.cat);
+    if (!(r.sev >= 3 || (r.sev >= 2 && /공사/.test(r.cat)))) continue;
+    out.push({ id: r.id, ll: isEl ? (elevNear(base) || base) : base, r: isEl ? 18 : r.ll ? 22 : 30, kind: isEl ? 'elevator' : isWork ? 'construction' : 'barrier', hard: r.sev >= 3, label: `${PL[r.place]?.name || ''} ${r.cat}`, src: '제보', place: r.place });
+  }
+  return out;
+}
+/* 이동 유형별로 통제가 얼마나 막는지: 엘리베이터 고장은 휠체어·보행 보조 경로만 끊는다 */
+function blockMult(b, mode, soft) {
+  if (b.kind === 'elevator') return mode === 'wheel' ? (soft ? 6 : Infinity) : 1;
+  if (mode === 'short') return b.hard ? 3 : 1.5;
+  return b.hard && !soft ? Infinity : 4;
+}
+const pathLen = r => r.edges.reduce((a, e) => a + e.d, 0);
+/* opts: {start:[lat,lon], mode, speed, clock, blocks} */
 export function routeTo(dest, o) {
   if (!OSM || !G || !dest?.ll || !o.start) return null;
-  const mode = o.mode;
-  const blocked = (o.reports || []).filter(r => r.open && r.sev >= 3 && PL[r.place]?.ll && r.place !== dest.id).map(r => ({ ll: PL[r.place].ll, r: 35, mult: mode === 'short' ? 1 : 4 }));
+  const mode = o.mode, blocks = o.blocks || [];
   const ents = OSM.points.filter(p => p.k === 'entrance' && dest.bid && dest.bid.includes(p.b));
   const cands = (mode === 'wheel' && ents.some(e => e.wc === 'yes') ? ents.filter(e => e.wc === 'yes') : ents).map(e => [e.lat, e.lon]);
   if (!cands.length) cands.push(dest.ll);
-  const tn = cands.map(c => ({ c, n: nearestNode(c, mode === 'safe') })), sn = nearestNode(o.start, mode === 'safe');
-  let r = dijkstra(sn.id, tn.map(t => t.n.id), mode, blocked), partial = false;
+  const tn = cands.map(c => ({ c, n: nearestNode(c, mode === 'safe') }));
+  let sn = nearestNode(o.start, mode === 'safe');
+  const targets = tn.map(t => t.n.id);
+  /* 가장 가까운 길이 계단뿐인 막힌 조각이면(건물 안에서 출발할 때 흔함) 100m 안에서 목적지로 이어지는 다음 가까운 길을 출발점으로 쓴다 */
+  let base = dijkstra(sn.id, targets, mode, []);
+  if (!base) for (const [id, d] of G.ids.map(id => [id, dist(OSM.pts[id], o.start)]).filter(x => x[1] < 100).sort((a, b) => a[1] - b[1]).slice(0, 40)) { base = dijkstra(id, targets, mode, []); if (base) { sn = { id, d }; break } }
+  /* 이미 통제 지점 안에서 출발하는 경우 그 통제는 피할 수 없으니 계산에서 뺀다 */
+  const act = blocks.filter(b => dist(OSM.pts[sn.id], b.ll) >= b.r);
+  const mk = soft => act.map(b => ({ ll: b.ll, r: b.r, mult: blockMult(b, mode, soft) })).filter(b => b.mult !== 1);
+  let r = act.length ? dijkstra(sn.id, targets, mode, mk(false)) : base, partial = false, through = false;
+  /* 통제를 완전히 피하는 길이 없으면 통제 구간을 지나는 길이라도 알려 주고 경고한다 */
+  if (!r && base) { r = dijkstra(sn.id, targets, mode, mk(true)) || base; through = true }
   /* 출입구까지 이어지는 길이 없으면(지도에 경사로·실내 연결이 빠진 경우) 건물 가까이 갈 수 있는 지점까지 안내한다 */
   if (!r) {
     const goal = id => Math.min(dist(OSM.pts[id], dest.ll), ...cands.map(c => dist(OSM.pts[id], c)));
     const near = G.ids.map(id => [id, goal(id)]).filter(x => x[1] < 120).sort((a, b) => a[1] - b[1]).slice(0, 60);
-    for (const [id] of near) { r = dijkstra(sn.id, [id], mode, blocked); if (r) break }
+    for (const [id] of near) { r = dijkstra(sn.id, [id], mode, mk(true)); if (r) break }
     partial = !!r;
   }
   if (!r) return { fail: true, mode, dest };
@@ -105,14 +139,26 @@ export function routeTo(dest, o) {
   const end = partial ? cands.slice().sort((a, b) => dist(a, OSM.pts[endNode]) - dist(b, OSM.pts[endNode]))[0] : tn.find(t => t.n.id === endNode).c;
   const steps = makeSteps(r, end, dest, o.clock), total = steps.reduce((a, b) => a + b.d, 0) + sn.d;
   if (partial) steps[steps.length - 1].t = `${dest.name} 앞 약 ${Math.round(steps[steps.length - 1].d)}m 지점까지 계단 없이 왔어요. 지도에 남은 구간의 경사로 정보가 없으니 동행 도우미나 3D 미리보기로 입구를 확인하세요`;
-  return { dest, mode, partial, path: r.path, start: o.start, end, steps, total, min: Math.max(1, Math.round(total / (o.speed || 1) / 60)), nSteps: steps.filter(x => x.k === 'steps').length, nRoad: steps.filter(x => x.k === 'road').length };
+  /* 통제가 없었다면 갔을 길과 비교해 무엇을 피했고 얼마나 돌아가는지 계산 */
+  const hits = pr => act.filter(b => blockMult(b, mode, false) !== 1 && pr.path.some(id => dist(OSM.pts[id], b.ll) < b.r));
+  const avoided = base && !partial ? hits(base).filter(b => !hits(r).includes(b)) : [];
+  const detour = avoided.length && base ? Math.max(0, Math.round(pathLen(r) - pathLen(base))) : 0;
+  return { dest, mode, partial, through, passing: through ? hits(r) : [], avoided, detour, path: r.path, start: o.start, end, steps, total, min: Math.max(1, Math.round(total / (o.speed || 1) / 60)), nSteps: steps.filter(x => x.k === 'steps').length, nRoad: steps.filter(x => x.k === 'road').length };
 }
-export function routeSummary(R) { if (!R) return ''; if (R.fail) return `${MODE_LABEL[R.mode]} 조건으로는 이어지는 길을 지도에서 찾지 못했어요`; return `${R.dest.name}${R.partial ? ' 근처' : ''}까지 약 ${Math.round(R.total)}m, ${R.min}분 (${MODE_LABEL[R.mode]}). 계단 ${R.nSteps}곳, 차도 ${R.nRoad}곳${R.partial ? '. 마지막 구간은 지도에 연결 정보가 없어요' : ''}` }
+/* 경로 폴리라인까지의 최단 거리(m)와 가장 가까운 지점: 실시간 위치 추적용 */
+export function routePoints(R) { return [R.start, ...R.path.map(id => OSM.pts[id]), R.end] }
+export function offRoute(R, ll) {
+  const P = routePoints(R).map(p => xy(...p)), q = xy(...ll); let best = 1e9;
+  for (let i = 1; i < P.length; i++) { const [ax, ay] = P[i - 1], [bx, by] = P[i], dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy; const t = L ? Math.max(0, Math.min(1, ((q[0] - ax) * dx + (q[1] - ay) * dy) / L)) : 0; best = Math.min(best, Math.hypot(q[0] - ax - t * dx, q[1] - ay - t * dy)) }
+  return best;
+}
+export const toLL = (x, y) => [37.565 - y / M.ky, x / M.kx + 126.99];
+export function routeSummary(R) { if (!R) return ''; if (R.fail) return `${MODE_LABEL[R.mode]} 조건으로는 이어지는 길을 지도에서 찾지 못했어요`; return `${R.dest.name}${R.partial ? ' 근처' : ''}까지 약 ${Math.round(R.total)}m, ${R.min}분 (${MODE_LABEL[R.mode]}). 계단 ${R.nSteps}곳, 차도 ${R.nRoad}곳${R.partial ? '. 마지막 구간은 지도에 연결 정보가 없어요' : ''}${R.avoided?.length ? `. ${R.avoided.map(b => b.label).join(', ')} 때문에 ${R.detour > 5 ? R.detour + 'm 돌아가요' : '다른 길로 가요'}` : ''}${R.through ? `. 주의: ${R.passing.map(b => b.label).join(', ') || '통제 구간'}을 피하는 길이 없어 그 앞을 지나요` : ''}` }
 
 /* ---------- 그리기 (지도마다 하나씩) ---------- */
 const SEVC = ['', '#0047c8', '#e08a00', '#c4161c'];
 export function createMap(svg, opts = {}) {
-  const m = { VB: null, FULL: null, dest: null, route: null, stepAt: null, me: null, layers: { steps: true, elevator: true, entrance: true, reports: true, sos: true }, reports: [], sos: [], heat: null, onPick: null };
+  const m = { VB: null, FULL: null, dest: null, route: null, stepAt: null, me: null, layers: { steps: true, elevator: true, entrance: true, reports: true, sos: true }, reports: [], sos: [], heat: null, onPick: null, onPoint: null, blocks: [], meLabel: '출발', pin: null };
   m.fit = () => {
     if (OSM) {
       const xs = [], ys = []; PLACES.filter(p => p.ll && p.no < 38).forEach(p => { const [x, y] = xy(...p.ll); xs.push(x); ys.push(y) });
@@ -152,7 +198,9 @@ export function createMap(svg, opts = {}) {
     for (const p of PLACES) { if (!p.ll) continue; const [x, y] = xy(...p.ll), on = p === m.dest; s += `<text x="${x}" y="${y}" data-place="${p.id}" text-anchor="middle" dominant-baseline="middle" font-size="${fs * (on ? 1.25 : .95)}" font-weight="${on ? 800 : 700}" class="m-label${on ? ' on' : ''}" style="stroke-width:${fs * .35}">${p.no < 38 ? p.no + ' ' : ''}${esc(p.name)}</text>` }
     if (m.layers.reports) { const seen = {}; for (const r of m.reports.filter(r => r.open)) { const p = PL[r.place]; if (!p?.ll) continue; const k = seen[r.place] = (seen[r.place] || 0) + 1; const [x, y] = xy(...p.ll); const cx = x + fs * 2.2 + k * fs * .7, cy = y - fs * 1.3; s += `<g><circle cx="${cx}" cy="${cy}" r="${fs * .75}" fill="${SEVC[r.sev]}" stroke="#fff" stroke-width="${sw * 2}"/><text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-size="${fs}" font-weight="800" fill="#fff">!</text><title>${esc(r.cat + ': ' + r.summary)}</title></g>` } }
     if (m.layers.sos) for (const a of m.sos.filter(a => a.status === 'active' && a.ll)) { const [x, y] = xy(...a.ll); s += `<g><circle cx="${x}" cy="${y}" r="${sw * 22}" fill="#c4161c" opacity=".25"><animate attributeName="r" values="${sw * 10};${sw * 30};${sw * 10}" dur="1.6s" repeatCount="indefinite"/></circle><circle cx="${x}" cy="${y}" r="${sw * 8}" fill="#c4161c" stroke="#fff" stroke-width="${sw * 3}"/><text x="${x}" y="${y + fs * 1.7}" text-anchor="middle" font-size="${fs}" font-weight="800" style="fill:#c4161c;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">SOS ${esc(a.who)}</text></g>` }
-    if (m.me) { const [x, y] = xy(...m.me); s += `<circle cx="${x}" cy="${y}" r="${sw * 9}" fill="#0047c8" stroke="#fff" stroke-width="${sw * 4}"/><text x="${x}" y="${y + fs * 1.6}" text-anchor="middle" font-size="${fs * .9}" font-weight="800" style="fill:#0047c8;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">출발</text>` }
+    for (const b of m.blocks) { const [x, y] = xy(...b.ll), rr = b.r; s += `<g><circle cx="${x}" cy="${y}" r="${rr}" style="fill:rgba(196,22,28,.22);stroke:#c4161c;stroke-width:${sw * 3};stroke-dasharray:${sw * 5} ${sw * 3}"/><text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="${fs * 1.2}" font-weight="900" style="fill:#c4161c;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">${b.kind === 'elevator' ? 'EV✕' : '공사'}</text><title>${esc(b.label)} (${b.src})</title></g>` }
+    if (m.pin) { const [x, y] = xy(...m.pin); s += `<circle cx="${x}" cy="${y}" r="${sw * 8}" fill="#ffd400" stroke="#111" stroke-width="${sw * 3}"/>` }
+    if (m.me) { const [x, y] = xy(...m.me); s += `<circle cx="${x}" cy="${y}" r="${sw * 9}" fill="#0047c8" stroke="#fff" stroke-width="${sw * 4}"/><text x="${x}" y="${y + fs * 1.6}" text-anchor="middle" font-size="${fs * .9}" font-weight="800" style="fill:#0047c8;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">${m.meLabel}</text>` }
     svg.innerHTML = s;
   };
   const zoom = (f, cx, cy) => { if (!m.VB) return; cx ??= m.VB[0] + m.VB[2] / 2; cy ??= m.VB[1] + m.VB[3] / 2; const w = Math.min(m.FULL[2] * 1.5, Math.max(60, m.VB[2] * f)), h = w * m.VB[3] / m.VB[2]; m.VB = [cx - (cx - m.VB[0]) * w / m.VB[2], cy - (cy - m.VB[1]) * h / m.VB[3], w, h]; m.draw() };
@@ -160,7 +208,7 @@ export function createMap(svg, opts = {}) {
   let drag = null, moved = 0;
   svg.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, vb: [...m.VB] }; moved = 0; svg.setPointerCapture(e.pointerId) });
   svg.addEventListener('pointermove', e => { if (!drag) return; moved = Math.hypot(e.clientX - drag.x, e.clientY - drag.y); const k = m.VB[2] / svg.clientWidth; m.VB = [drag.vb[0] - (e.clientX - drag.x) * k, drag.vb[1] - (e.clientY - drag.y) * k, m.VB[2], m.VB[3]]; m.draw() });
-  svg.addEventListener('pointerup', e => { drag = null; if (moved < 4 && m.onPick) { const t = document.elementFromPoint(e.clientX, e.clientY); const id = t?.dataset?.place; if (id) m.onPick(PL[id]) } });
+  svg.addEventListener('pointerup', e => { drag = null; if (moved >= 4) return; const t = document.elementFromPoint(e.clientX, e.clientY), id = t?.dataset?.place; if (id && m.onPick) return m.onPick(PL[id]); if (m.onPoint) { const r = svg.getBoundingClientRect(); m.onPoint(toLL(m.VB[0] + (e.clientX - r.left) * m.VB[2] / r.width, m.VB[1] + (e.clientY - r.top) * m.VB[3] / r.height)) } });
   svg.addEventListener('wheel', e => { e.preventDefault(); const r = svg.getBoundingClientRect(), k = m.VB[2] / r.width; zoom(e.deltaY > 0 ? 1.2 : .83, m.VB[0] + (e.clientX - r.left) * k, m.VB[1] + (e.clientY - r.top) * m.VB[3] / r.height) }, { passive: false });
   return m;
 }

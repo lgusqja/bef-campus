@@ -235,3 +235,9 @@ footer{max-width:1440px;margin:auto;padding:8px 20px 28px;font-size:13px;color:v
 /* 인쇄: 활동확인서와 리포트만 */
 @media print{body *{visibility:hidden}.printable,.printable *{visibility:visible}.printable{position:absolute;left:0;top:0;width:100%}}
 select.pill{width:auto;min-height:44px;padding:6px 12px;border:2px solid #111;background:transparent;color:#111;border-radius:999px}
+
+.fab.asst{bottom:112px;background:var(--y);color:#111;border-color:#111;display:grid;place-items:center}
+.fab.asst.live{background:var(--red);color:#fff;animation:pulse 1.2s infinite}
+@media(max-width:760px){.fab.asst{bottom:166px}}
+.modes{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:620px){.modes{grid-template-columns:repeat(2,minmax(0,1fr))}}

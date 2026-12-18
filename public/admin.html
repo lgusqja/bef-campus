@@ -51,6 +51,17 @@ nav.side{grid-template-columns:none}
       <div class="panel"><h2>반복 제보가 몰린 건물 <span>제보 수 + 공감으로 색칠</span></h2><div class="mapbox"><svg id="map" role="img" aria-label="캠퍼스 제보 분포 지도"></svg><div class="zm"><button id="zIn" aria-label="확대">+</button><button id="zOut" aria-label="축소">−</button><button id="zFit" style="font-size:13px">전체</button></div></div></div>
       <div><h2>시설 개선 우선순위</h2><div class="list" id="hot" style="margin-top:0"></div></div>
     </div>
+    <h2 style="margin-top:20px">통행 통제 등록 <span class="note">엘리베이터 점검, 공사 구간을 학교가 직접 올리면 학생 경로가 바로 그 지점을 피해 가요</span></h2>
+    <div class="grid2">
+      <form class="f card" id="clForm">
+        <div class="grid2"><label>종류<select id="clKind"><option value="elevator">엘리베이터 운행 중지</option><option value="construction">공사 구간</option><option value="barrier">출입구·통로 폐쇄</option></select></label><label>건물<select id="clPlace"></select></label></div>
+        <label>안내 문구<input type="text" id="clNote" placeholder="예: 정기 점검"></label>
+        <label>끝나는 시각 (비우면 직접 해제할 때까지)<input type="datetime-local" id="clUntil"></label>
+        <p class="note" id="clPin" style="margin:0">위 지도의 빈 곳을 누르면 그 지점으로 등록해요. 누르지 않으면 건물 위치(엘리베이터는 가장 가까운 엘리베이터)를 써요.</p>
+        <button class="btn y">통제 등록</button>
+      </form>
+      <div><div class="list" id="clList" style="margin-top:0"></div></div>
+    </div>
     <h2 style="margin-top:20px">미해결 제보</h2><div class="wrapt"><table class="t" id="repT"></table></div>
   </section>
   <section class="view" id="v-match"><h1>매칭 관리</h1><p class="lead">동행 활동의 접수, 매칭 대기, 일정 조율, 진행, 종료 상태를 관리해요. 도우미가 없는 요청은 AI 추천으로 바로 배정할 수 있어요.</p>

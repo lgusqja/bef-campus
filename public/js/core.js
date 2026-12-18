@@ -45,10 +45,13 @@ export const isHelper = u => (u || getUser())?.role === 'helper';
 let voiceOn = store.get('voice', true), lastSpeech = '';
 export const voice = { get on() { return voiceOn }, set(v) { voiceOn = v; store.set('voice', v); if (!v) hush() }, get last() { return lastSpeech } };
 const koVoice = () => window.speechSynthesis?.getVoices?.().find(v => /ko/i.test(v.lang));
+/* 읽기가 끝나면 풀리는 Promise를 돌려준다(연속 음성 대화에서 다음 듣기를 시작할 때 쓴다) */
 export function say(text) {
   lastSpeech = text; const live = $('sayLive'); if (live) live.textContent = text;
-  if (!voiceOn || !text || !window.speechSynthesis) return;
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'ko-KR'; const v = koVoice(); if (v) u.voice = v; u.rate = 1.05; speechSynthesis.speak(u) } catch (e) { }
+  if (!voiceOn || !text || !window.speechSynthesis) return Promise.resolve();
+  return new Promise(res => {
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'ko-KR'; const v = koVoice(); if (v) u.voice = v; u.rate = 1.05; u.onend = u.onerror = () => res(); speechSynthesis.speak(u); setTimeout(res, Math.min(20000, 1500 + text.length * 160)) } catch (e) { res() }
+  });
 }
 export function hush() { try { speechSynthesis.cancel() } catch (e) { } }
 
