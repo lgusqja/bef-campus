@@ -217,6 +217,10 @@ $('z3d').setAttribute('aria-pressed', map.d3); $('z3d').textContent = map.d3 ? '
 $('z3d').onclick = () => { map.set3d(!map.d3); store.set('d3', map.d3); $('z3d').setAttribute('aria-pressed', map.d3); $('z3d').textContent = map.d3 ? '2D' : '3D'; $('z3d').setAttribute('aria-label', map.d3 ? '위에서 보는 2D 지도로 바꾸기' : '입체 3D 지도로 바꾸기') };
 map.onPick = p => { if (p) navTo(p) };
 $('zIn').onclick = () => map.zoom(.7); $('zOut').onclick = () => map.zoom(1.4); $('zFit').onclick = () => map.fit();
+// 길 찾기 지도는 팀 디오라마(3D)로 그리고, 길찾기 조작은 지도 바깥 패널에 둔다(public/3d/way-panel.js).
+// 기존 SVG 지도는 다른 기능이 계속 쓰도록 숨겨만 둔다.
+let WAY = null;
+const wayReady = import('../3d/way-panel.js').then(m => { WAY = m.mountWay({ box: document.querySelector('.ai .mapbox'), onFrom: v => { if (v && v !== '@me') store.set('dioFrom', v) } }); WAY?.from(store.get('dioFrom', '') || (PL[store.get('startB', 'newEng')] || PL.newEng).name); return WAY }).catch(() => null);
 const LAYERS = { steps: '계단', elevator: '엘리베이터', entrance: '출입구·화장실', reports: '제보' };
 $('layers').innerHTML = Object.entries(LAYERS).map(([k, v]) => `<label><input type="checkbox" data-layer="${k}" checked>${v}</label>`).join('');
 $('layers').onchange = e => { map.layers[e.target.dataset.layer] = e.target.checked; map.draw() };
@@ -360,7 +364,7 @@ function showRoute(R, card) {
   }
   ROUTE = R; stepIdx = -1; routeCard = card; map.route = R; map.stepAt = null; map.dest = R?.dest || map.dest; const box = card?.querySelector('.go-route'); if (box) box.innerHTML = routeHTML(R); if (R && !R.fail) map.fitRoute(R); else map.draw() }
 function navTo(p) {
-  if (!p) return; tab('assist'); navStop();
+  if (!p) return; tab('assist'); navStop(); wayReady.then(w => w?.to(p.name));
   const card = addMsg('chat', 'a', `<div>${esc(p.name)}으로 안내할게요.</div><div class="go"><b>${esc(p.name)}까지 길 안내</b><div class="go-route"></div></div>`);
   const R = route(p); showRoute(R, card); HIST = [...HIST, { q: p.name + ' 가는 길', a: routeSummary(R), dest: p.id }].slice(-6);
   pipe([{ t: '목적지 선택', d: p.name, st: 'done' }, { t: '통제 지점 반영', d: blocks().map(b => b.label).join(', ') || '없음', st: 'done' }, { t: '실제 지도로 경로 계산', d: R && !R.fail ? routeSummary(R) : '경로를 찾지 못했어요', st: 'done' }]);

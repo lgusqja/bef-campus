@@ -763,3 +763,34 @@ a.link{font-size:13px;color:var(--mute);text-decoration:none}
   .tags span,.status,.badge,.acc{border-radius:999px;padding:2px 10px}
   .seg{border-radius:20px}.seg button{border-radius:16px}
 }
+/* 역할 B: 길 찾기 지도를 디오라마(iframe)로 바꾸고, 길찾기 조작을 지도 바깥 패널(.dway)에 둔다 */
+.mapbox.dway-box{cursor:auto;touch-action:auto;background:var(--card)}
+.mapbox.dway-box>svg,.mapbox.dway-box>.zm{display:none}
+.dway-frame{display:block;width:100%;height:min(640px,68vh);border:0}
+body.on-assist .dway-frame{height:min(520px,58vh)}
+.ai .panel:has(.dway-box)>.legend,.ai .panel:has(.dway-box)>.mbar{display:none}
+.dway{display:grid;gap:12px;padding:16px 20px;border-top:1px solid var(--line)}
+.dway-modes{display:flex;gap:8px;flex-wrap:wrap}
+.dway-modes .chip{min-height:44px}
+.dway-here{justify-self:start;min-height:44px}
+.dway-here[aria-pressed=true]{background:var(--blue);color:var(--surface)}
+.dway-pair{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:end}
+.dway-pair label{display:grid;gap:4px;font-size:13px;color:var(--mute);font-weight:600}
+.dway-pair select{min-height:44px;font-size:15px;padding:8px 12px;width:100%}
+.dway-swap{min-width:44px;min-height:44px;padding:0}
+.dway-sum b{font-size:20px;color:var(--brand-text)}
+.dway-sum>span{color:var(--mute);margin-left:4px}
+.dway-sum .note{margin:0}
+.dway-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.dway-chip{font-size:13px;padding:4px 10px;border-radius:999px;background:var(--card);color:var(--ink)}
+.dway-chip.stair{background:var(--brand-soft);color:var(--warn)}
+.dway-chip.warn{background:var(--brand-soft);color:var(--red);font-weight:700}
+.dway-tools .btn{min-height:44px}
+.dway-tools [data-cmd=preview][aria-pressed=true],.dway-tools [data-cmd=speak][aria-pressed=true]{background:var(--ink);color:var(--surface)}
+.dway-detail summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.dway-steps{list-style:none;margin:0;padding:0;display:grid;gap:4px;max-height:320px;overflow:auto}
+.dway-steps button{width:100%;display:flex;gap:10px;align-items:flex-start;text-align:left;border:0;background:none;color:var(--ink);padding:8px;border-radius:var(--r-sm);font-size:15px;line-height:1.45;min-height:44px}
+.dway-steps button b{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--card);font-size:13px}
+.dway-steps button.stairs b{background:var(--brand-soft);color:var(--warn)}
+.dway-steps button[aria-current=step]{background:var(--brand-soft)}
+@media (max-width:560px){.dway-pair{grid-template-columns:minmax(0,1fr) auto}.dway-pair label:last-child{grid-column:1}}
