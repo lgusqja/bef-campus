@@ -438,3 +438,7 @@ body.has-sub .view>h1,body.has-sub .pagehead h1{position:absolute;width:1px;heig
 body.has-sub .pagehead{justify-content:flex-end;margin:-62px 0 18px;pointer-events:none;min-height:44px}
 body.has-sub .pagehead .btn{pointer-events:auto}
 body.has-sub .pagehead:not(:has(.btn)){display:none}
+
+/* 둘러보기(로그인 전): 회원가입 버튼을 눈에 띄게 */
+body.guest #meBtn{background:var(--brand);color:var(--brand-ink);font-weight:700;padding:8px 18px;justify-content:center}
+body.guest #meName{display:inline}

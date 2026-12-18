@@ -13,7 +13,8 @@ let reports = DB.load('reports'), matches = DB.load('matches'), helpers = DB.loa
 let TT = (store.get('timetable', null) || []);
 const reload = () => { reports = DB.load('reports'); matches = DB.load('matches'); helpers = DB.load('helpers'); supports = DB.load('supports'); posts = DB.load('posts'); sos = DB.load('sos'); closures = DB.load('closures') || []; meetups = DB.load('meetups') || [] };
 const openReps = () => reports.filter(r => r.open);
-const prof = () => PROFILES[user?.type || 'wheel'];
+const myType = () => user?.type || store.get('gtype', 'wheel');
+const prof = () => PROFILES[myType()];
 const meHelper = () => helpers.find(h => h.id === user?.hid);
 
 /* ================= 공통: 아이콘, 빈 화면, 시트 ================= */
@@ -62,7 +63,7 @@ function showSeg(attr, prefix, v) {
 segs('mx', 'mx-');
 
 $('prof').innerHTML = Object.entries(PROFILES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
-$('prof').onchange = () => { user.type = $('prof').value; setUser(user); voice.set(user.type !== 'deaf'); syncVoice(); syncHeader(); if (ROUTE && !ROUTE.fail) showRoute(route(ROUTE.dest), routeCard); say(prof().label + ' 프로필로 바꿨어요. 경로는 ' + MODE_LABEL[prof().mode] + ' 기준이에요.') };
+$('prof').onchange = () => { if (user) { user.type = $('prof').value; setUser(user) } else store.set('gtype', $('prof').value); voice.set(myType() !== 'deaf'); syncVoice(); syncHeader(); if (ROUTE && !ROUTE.fail) showRoute(route(ROUTE.dest), routeCard); say(prof().label + ' 프로필로 바꿨어요. 경로는 ' + MODE_LABEL[prof().mode] + ' 기준이에요.') };
 $('bigBtn').onclick = () => { const on = document.body.classList.toggle('big'); $('bigBtn').setAttribute('aria-pressed', on); store.set('big', on) };
 if (store.get('big', false)) { document.body.classList.add('big'); $('bigBtn').setAttribute('aria-pressed', true) }
 const syncVoice = () => { $('voiceBtn').setAttribute('aria-pressed', voice.on); $('voiceBtn').textContent = voice.on ? '켜짐' : '꺼짐' };
@@ -70,8 +71,8 @@ $('voiceBtn').onclick = () => { voice.set(!voice.on); syncVoice() };
 syncVoice();
 $('meBtn').onclick = () => user ? tab('profile') : openLogin();
 function syncHeader() {
-  $('meAv').textContent = user?.name?.[0] || '?'; $('meName').textContent = user ? user.name : '로그인';
-  $('prof').value = user?.type || 'wheel'; $('aiStat').textContent = AI.mode() === 'demo' ? 'AI 미연결' : 'AI 연결됨'; $('aiStat').classList.toggle('demo', AI.mode() === 'demo'); $('aiStat').title = AI.label(); $('pModel').textContent = AI.label();
+  $('meAv').textContent = user?.name?.[0] || ''; $('meAv').hidden = !user; $('meName').textContent = user ? user.name : '회원가입'; document.body.classList.toggle('guest', !user); $('meBtn').setAttribute('aria-label', user ? '내 활동' : '회원가입 또는 로그인');
+  $('prof').value = myType(); $('aiStat').textContent = AI.mode() === 'demo' ? 'AI 미연결' : 'AI 연결됨'; $('aiStat').classList.toggle('demo', AI.mode() === 'demo'); $('aiStat').title = AI.label(); $('pModel').textContent = AI.label();
   $('sRep').textContent = openReps().length; $('sAi').textContent = AI.stats.calls; $('sMs').textContent = AI.stats.ms ? (AI.stats.ms / 1000).toFixed(1) + '초' : '-';
 }
 const srcs = ['동국대학교 공식 캠퍼스맵 건물 목록']; const showSrcs = () => $('srcs').textContent = srcs.join(', ');
@@ -121,7 +122,7 @@ const todayTT = () => { const d = DAYS[new Date().getDay()]; const t = TT.filter
 const nextClass = () => { const n = nowHM(), t = todayTT(); const c = t.find(c => c.e > n); return c ? { ...c, when: c.t } : t[0] ? { ...t[0], when: '내일 ' + t[0].t } : null };
 /* 홈: 인사, 말하기 버튼, 지금 알아 둘 것 몇 줄, 큰 메뉴 카드. 피드는 두지 않는다 */
 function renderHome() {
-  $('h-home').innerHTML = user ? `${esc(user.name)}님,<br>${isHelper(user) ? '오늘 누구를 도와줄까요?' : '오늘 누구와 함께할까요?'}` : '안녕하세요';
+  $('h-home').innerHTML = user ? `${esc(user.name)}님,<br>${isHelper(user) ? '오늘 누구를 도와줄까요?' : '오늘 누구와 함께할까요?'}` : '오늘 캠퍼스,<br>누구와 함께할까요?';
   const tile = (act, icon, t, s, main) => `<button class="tile${main ? ' main' : ''}" data-act="${act}"><span class="ic">${IC[icon]}</span><b>${t}</b><small>${s}</small></button>`;
   const nOpen = matches.filter(m => m.status === 'open').length;
   $('homeCta').innerHTML = isHelper(user)
@@ -521,7 +522,7 @@ function demoRep(text, place) {
     || { cat: '기타', sev: 1, who: ['시각장애', '휠체어'], summary: `${p}: ${text.slice(0, 40)}`, advice: '현장 확인 전까지 주의해서 이동' };
 }
 $('repForm').onsubmit = async e => {
-  e.preventDefault(); const text = $('repText').value.trim(), place = $('repPlace').value;
+  e.preventDefault(); if (!user) return openLogin(); const text = $('repText').value.trim(), place = $('repPlace').value;
   if (!text && !repImg) { $('repText').focus(); say('사진이나 설명을 하나 이상 넣어 주세요.'); return }
   $('repGo').disabled = true; $('repGo').textContent = 'AI가 분류하는 중…';
   const { out } = await run({ input: text || '사진 제보', context: [{ t: '함께 넣은 맥락', d: `${repImg ? '사진 1장 + ' : ''}장소 ${PLACE_NAME[place]}` }], system: SYS_REP, user: `장소: ${PLACE_NAME[place]}\n설명: ${text || '(설명 없음, 사진을 보고 판단)'}`, img: repImg, demo: () => demoRep(text || '사진 제보', place) });
@@ -724,7 +725,7 @@ $('v-match').addEventListener('click', e => {
   const m = matches.find(x => x.id === (b.dataset.apply || b.dataset.rec || b.dataset.adv || b.dataset.cert || b.dataset.pick || b.dataset.chatm));
   if (b.dataset.mf) { mFilt = b.dataset.mf; renderMatch() }
   if (b.dataset.act === 'newhelp') return openHelpForm();
-  if (b.dataset.apply) { if (!user?.hid) return toast('도움을 주는 학생으로 로그인해 주세요', 'err'); advance(m, 'matched', user.hid); toast(`${m.by}님과 매칭됐어요. 내 매칭에서 일정을 정해요`); say('매칭됐어요. 내 매칭에서 일정을 정해 주세요.'); renderMatch(); renderHome() }
+  if (b.dataset.apply) { if (!user) return openLogin(); if (!user.hid) return toast('도움을 주는 학생으로 가입해야 수락할 수 있어요', 'err'); advance(m, 'matched', user.hid); toast(`${m.by}님과 매칭됐어요. 내 매칭에서 일정을 정해요`); say('매칭됐어요. 내 매칭에서 일정을 정해 주세요.'); renderMatch(); renderHome() }
   if (b.dataset.rec) showRec(m, b.closest('.mc').querySelector('.recbox'));
   if (b.dataset.pick) { advance(m, 'matched', b.dataset.h); toast(`${helpers.find(h => h.id === b.dataset.h).name}님에게 요청을 보냈고 매칭됐어요`); renderMatch(); $('mRec').innerHTML = ''; showSeg('mx', 'mx-', 'mine') }
   if (b.dataset.adv) { advance(m, b.dataset.to); renderMatch(); renderHome(); toast({ schedule: '일정을 확정했어요', progress: '활동을 시작했어요. 시간과 위치를 기록했어요', ended: '활동을 마쳤어요. 도움받은 학생이 확인하면 센터로 넘어가요', done: '확인했어요. 센터 승인을 요청했어요' }[b.dataset.to] || '다음 단계로 넘어갔어요') }
@@ -740,6 +741,7 @@ $('certPrint').onclick = () => print();
 /* ================= 지원: RAG 챗봇 · 빠른 신청 ================= */
 $('qa').innerHTML = QA.map(([t, s]) => `<button data-apply-type="${t}">${t}<small>${s}</small></button>`).join('');
 function applyForm(type) {
+  if (!user) return openLogin();
   const c = todayTT();
   addMsg('supChat', 'a', `<b>${esc(type)} 신청</b><form class="f" data-apform="${esc(type)}" style="margin-top:8px">
     <div class="grid2"><label>과목${c.length ? `<select name="course">${c.map(x => `<option>${esc(x.c)} (${esc(x.room)})</option>`).join('')}<option>전체 과목</option></select>` : '<input type="text" name="course" required placeholder="예: 자료구조">'}</label><label>담당 교수<input type="text" name="prof" placeholder="예: 김OO 교수"></label></div>
@@ -784,7 +786,7 @@ function renderSup() {
 
 /* ================= 프로필 ================= */
 function renderProfile() {
-  if (!user) { $('pfBox').innerHTML = '<div class="empty">로그인이 필요해요 <button class="btn y sm" id="pfLogin">로그인</button></div>'; $('pfLogin').onclick = openLogin; return }
+  if (!user) { $('pfBox').innerHTML = emptyHTML('heart', '가입하면 활동이 여기에 모여요', '<button class="btn" id="pfLogin">회원가입 · 로그인</button>'); $('pfLogin').onclick = openLogin; return }
   const h = meHelper(), mineM = matches.filter(m => m.by === user.name || (user.hid && m.helper === user.hid));
   const done = mineM.filter(m => m.status === 'done'), ok = done.filter(m => m.approved || m.cert), wait = mineM.filter(m => m.status === 'done' && !(m.approved || m.cert)).length + mineM.filter(m => m.status === 'ended').length;
   const hrs = ok.reduce((a, m) => a + (m.hours || 0), 0), myMeet = meetups.filter(m => m.members.includes(user.name));
@@ -801,7 +803,7 @@ function renderProfile() {
   <div class="grid3"><label>과목<input type="text" name="c" required></label><label>건물<select name="p">${placeOptions('newEng')}</select></label><label>호실<input type="text" name="room" placeholder="예: 3173호"></label></div><button class="btn sm">수업 추가</button></form></div>
   <div class="row" style="margin-top:16px"><button class="btn alt" id="pfSet">개발자 설정</button><button class="btn alt" id="pfOut">로그아웃</button></div>`;
   $('pfSave').onclick = () => { const v = [...$('pfNeeds').querySelectorAll('input:checked')].map(i => i.value); if (isHelper(user)) { user.skills = v; if (h) { h.skills = v; DB.save('helpers', helpers) } } else { user.needs = v; user.guardian = $('pfGuard').value } setUser(user); toast('저장했어요') };
-  $('pfOut').onclick = () => { localStorage.removeItem('bef.user'); localStorage.removeItem('bef.timetable'); TT = []; user = null; syncHeader(); renderAll(); openLogin() };
+  $('pfOut').onclick = () => { localStorage.removeItem('bef.user'); localStorage.removeItem('bef.timetable'); TT = []; user = null; syncHeader(); renderAll(); tab('home'); toast('로그아웃했어요') };
   $('pfSet').onclick = openSettings;
   $('ttForm').onsubmit = e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); TT.push({ d: f.d, t: f.t.padStart(5, '0'), e: f.e.padStart(5, '0'), c: f.c.trim(), p: f.p, room: `${PLACE_NAME[f.p]} ${f.room.trim()}`.trim() }); store.set('timetable', TT); renderProfile(); toast('수업을 추가했어요') };
   $('ttList').onclick = e => { const b = e.target.closest('[data-tt-del]'); if (!b) return; TT.splice(+b.dataset.ttDel, 1); store.set('timetable', TT); renderProfile() };
@@ -857,7 +859,7 @@ if (/[?&]debug/.test(location.search)) $('aiPanel').hidden = false;
 renderAll();
 const h0 = location.hash.slice(1); tab(VIEWS.includes(h0) ? h0 : 'home');
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (VIEWS.includes(h) && !$('v-' + h).classList.contains('on')) tab(h) });
-if (!user) openLogin();
+/* 로그인하지 않아도 둘러볼 수 있다. 누가 했는지 알아야 하는 동작(요청, 수락, 등록, 제보, 신청)을 누를 때만 가입을 안내한다 */
 
 AI.init().then(syncHeader);
 initMap().then(() => { if (ROUTE) map.draw(); autoGPS(); renderTogether() });
