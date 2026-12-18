@@ -1080,3 +1080,6 @@ body:not(.guest) #repBtn{order:1}body:not(.guest) #pfOut{order:2}
   .dway-tools .btn{padding-inline:6px;gap:4px;font-size:14px;white-space:nowrap}
   .dway-tools .btn svg{flex:none}
 }
+
+/* 역할 B(사용자 요청): 아래쪽 안내 글자 가운데 정렬 */
+footer{text-align:center}
