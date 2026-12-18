@@ -1097,11 +1097,14 @@ footer{text-align:center}
 .dway-live span{font-size:14px;font-weight:600;opacity:.95}
 .dway-live.done{background:#17703d;color:#fff}
 /* 홈: 바로가기 아이콘 줄, 도움 게시판 미리보기 */
-.quick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:20px 0 0}
-.quick button{border:0;background:none;color:var(--ink);display:grid;justify-items:center;gap:8px;padding:6px 0;font-size:13px;font-weight:600;border-radius:16px;min-height:44px}
-.quick .ic{width:52px;height:52px;border-radius:50%;background:var(--surface);box-shadow:var(--sh);color:var(--brand-text);display:grid;place-items:center;transition:transform .15s var(--ease)}
-.quick .ic svg{width:22px;height:22px}
-.quick button:hover .ic{transform:translateY(-2px)}
+.quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0 0}
+.quick button{border:0;background:var(--surface);color:var(--ink);box-shadow:var(--sh);border-radius:18px;display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:64px;text-align:left;transition:transform .15s var(--ease)}
+.quick button:hover{transform:translateY(-2px)}
+.quick .ic{width:40px;height:40px;flex:none;border-radius:12px;background:var(--brand-soft);color:var(--brand-text);display:grid;place-items:center}
+.quick .ic svg{width:20px;height:20px}
+.quick .tx{display:grid;gap:1px;min-width:0}
+.quick b{font-size:15px}
+.quick small{color:var(--mute);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hboard{background:var(--surface);border-radius:20px;box-shadow:var(--sh);overflow:hidden}
 .hboard button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;color:var(--ink);text-align:left;min-height:52px;padding:10px 16px}
 .hboard button+button{border-top:1px solid var(--line)}
@@ -1111,3 +1114,4 @@ footer{text-align:center}
 .hboard small{flex:none;color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
 .hboard svg{flex:none;width:18px;height:18px;color:var(--mute)}
 .hboard .note{margin:0;padding:16px}
+@media(max-width:860px){.quick button{gap:10px;padding:12px}.quick .ic{width:36px;height:36px}}

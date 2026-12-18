@@ -177,6 +177,18 @@ function switchAccount() {
 /* 홈: 인사, 말하기 버튼, 지금 알아 둘 것 몇 줄, 큰 메뉴 카드. 피드는 두지 않는다 */
 /* 학사일정: 동국대 학사일정 페이지를 한 번 가져와 저장해 둔 것(public/data/academic.json). 실시간 연동이 아니다 */
 let ACAD = { items: [] };
+/* 홈 메뉴 카드의 공고 수: 한 번만 가져와 탭을 닫을 때까지 기억한다. 못 가져오면 고정 문구가 나온다 */
+const HOMEN = { vol: null, job: null };
+for (const [k, url] of [['vol', '/api/volunteers'], ['job', '/api/jobs']]) {
+  let c = null; try { c = sessionStorage.getItem('homeN_' + k) } catch { }
+  if (c != null) { HOMEN[k] = +c; continue }
+  fetch(url).then(r => r.ok ? r.json() : null).then(j => {
+    if (!j || !Array.isArray(j.items)) return;
+    HOMEN[k] = j.items.filter(v => !j.today || !v.deadline || v.deadline >= j.today).length;
+    try { sessionStorage.setItem('homeN_' + k, HOMEN[k]) } catch { }
+    renderHome();
+  }).catch(() => { });
+}
 fetch('/data/academic.json').then(r => r.json()).then(j => { ACAD = j; renderHome(); renderTogether() }).catch(() => { });
 const acadDay = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) };
 function acadNext(n) { const t = new Date(); t.setHours(0, 0, 0, 0); return ACAD.items.filter(a => acadDay(a.e) >= t).sort((a, b) => { const k = v => acadDay(v.s) <= t ? acadDay(v.e) : acadDay(v.s); return (acadDay(a.s) <= t ? 0 : 1) - (acadDay(b.s) <= t ? 0 : 1) || k(a) - k(b) }).slice(0, n) }
@@ -201,8 +213,10 @@ function renderHome() {
   if (mine.length) rows.push(`<button data-go="match" data-seg="mine"><span class="dot"></span><span><b>${esc(mine[0].title)}</b><small>${FLOW.find(f => f[0] === mine[0].status)[1]} 단계${mine.length > 1 ? ` · 외 ${mine.length - 1}건` : ''}</small></span>${IC.chev}</button>`);
   const c = nextClass(); if (c) rows.push(`<button data-next-class><span class="dot b"></span><span><b>${esc(c.c)}</b><small>${esc(c.when)} · ${esc(c.room)}</small></span>${IC.chev}</button>`);
   $('homeStatus').innerHTML = rows.join(''); $('homeStatus').hidden = !rows.length;
-  /* 바로가기: 메뉴 안쪽 화면을 홈에서 한 번에 연다 */
-  $('homeQuick').innerHTML = [['volunteer', 'star', '교외 봉사'], ['support', 'doc', '편의지원'], ['timetable', 'cal', '시간표'], ['jobs', 'brief', '채용정보'], ['report', 'flag', '제보']].map(q => `<button data-go="${q[0]}"><span class="ic">${IC[q[1]]}</span>${q[2]}</button>`).join('');
+  /* 메뉴 카드: 안쪽 화면을 홈에서 한 번에 열고, 지금 있는 정보 한 줄을 붙인다 */
+  { const c = nextClass(), n = k => HOMEN[k] != null ? `모집 ${HOMEN[k].toLocaleString()}건` : null;
+    $('homeQuick').innerHTML = [['volunteer', 'star', '교외 봉사', n('vol') || '1365 공고'], ['timetable', 'cal', '시간표', c ? `${esc(c.when)} ${esc(c.c)}` : '내 수업 보기'], ['support', 'doc', '편의지원', '지원 신청'], ['jobs', 'brief', '채용정보', n('job') || '채용 공고']]
+      .map(q => `<button data-go="${q[0]}"><span class="ic">${IC[q[1]]}</span><span class="tx"><b>${q[2]}</b><small>${q[3]}</small></span></button>`).join('') }
   /* 도움 게시판 미리보기: 대기중을 먼저, 세 줄만 */
   const board = [...matches.filter(m => m.status === 'open').sort((a, b) => a.when - b.when), ...matches.filter(m => m.status !== 'open').sort((a, b) => (a.status === 'done') - (b.status === 'done') || b.created - a.created)].slice(0, 3);
   $('homeHelp').innerHTML = board.map(m => { const [lab, cls] = M_STATE(m), d = new Date(m.when); return `<button data-go="match" data-mid="${m.id}"><span class="status ${cls}">${lab}</span><b>${esc(m.title)}</b><small>${d.getMonth() + 1}/${d.getDate()}</small>${IC.chev}</button>` }).join('') || '<p class="note">올라온 요청이 없어요</p>';
