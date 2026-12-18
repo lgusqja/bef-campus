@@ -184,20 +184,26 @@ export function routeSummary(R) { if (!R) return ''; if (R.fail) return `${MODE_
 /* ---------- 그리기 (지도마다 하나씩) ---------- */
 const SEVC = ['', '#0047c8', '#e08a00', '#c4161c'];
 export function createMap(svg, opts = {}) {
-  const m = { VB: null, FULL: null, dest: null, route: null, stepAt: null, me: null, layers: { steps: true, elevator: true, entrance: true, reports: true, sos: true }, reports: [], sos: [], heat: null, onPick: null, onPoint: null, blocks: [], meLabel: '출발', meAcc: 0, pin: null };
+  const m = { VB: null, FULL: null, dest: null, route: null, stepAt: null, me: null, layers: { steps: true, elevator: true, entrance: true, reports: true, sos: true }, reports: [], sos: [], heat: null, onPick: null, onPoint: null, blocks: [], meLabel: '출발', meAcc: 0, pin: null, d3: !!opts.d3 };
+  /* 3D 보기: 지면을 돌려 눕히고(K) 높이 z만큼 위로 올리는 비스듬한 투영. 2D에서는 그대로 미터 좌표 */
+  const A = -.42, CA = Math.cos(A), SA = Math.sin(A), K = .5, H = 1.7;
+  const P = (lat, lon, z = 0) => { const [x, y] = xy(lat, lon); return m.d3 ? [x * CA - y * SA, (x * SA + y * CA) * K - z * H] : [x, y] };
+  const unP = (X, Y) => { if (!m.d3) return [X, Y]; const y2 = Y / K; return [X * CA + y2 * SA, -X * SA + y2 * CA] };
+  const ry = r => m.d3 ? r * K : r;
+  const hgtOf = (b, camp) => camp ? Math.min(+b.levels || 4, 12) * 3.6 : Math.min(+b.levels || 2, 3) * 3;   /* 캠퍼스 밖 건물은 낮게 눌러 시야를 가리지 않게 */
   m.fit = () => {
     if (OSM) {
-      const xs = [], ys = []; PLACES.filter(p => p.ll && p.bid && p.no < 38 && !['dorm', 'field', 'gym'].includes(p.id)).forEach(p => { const [x, y] = xy(...p.ll); xs.push(x); ys.push(y) });
+      const xs = [], ys = []; PLACES.filter(p => p.ll && p.bid && p.no < 38 && !['dorm', 'field', 'gym'].includes(p.id)).forEach(p => { const [x, y] = P(...p.ll); xs.push(x); ys.push(y) });
       let x0 = Math.min(...xs) - 35, x1 = Math.max(...xs) + 35, y0 = Math.min(...ys) - 35, y1 = Math.max(...ys) + 35; const r = (svg.clientHeight / svg.clientWidth) || .7; let w = x1 - x0, h = y1 - y0; if (h / w > r) w = h / r; else h = w * r; m.FULL = [(x0 + x1 - w) / 2, (y0 + y1 - h) / 2, w, h]
     } else m.FULL = [0, 0, 400, 260];
     m.VB = [...m.FULL]; m.draw();
   };
-  m.focus = (ll, scale = .5) => { if (!ll || !m.VB) return; const w = m.FULL[2] * scale, h = w * m.VB[3] / m.VB[2]; const [x, y] = xy(...ll); m.VB = [x - w / 2, y - h / 2, w, h]; m.draw() };
-  m.fitRoute = R => { const pts = [R.start, R.end, ...R.path.map(id => OSM.pts[id])].map(p => xy(...p)); const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]); const x0 = Math.min(...xs) - 40, x1 = Math.max(...xs) + 40, y0 = Math.min(...ys) - 40, y1 = Math.max(...ys) + 40; const r = svg.clientHeight / svg.clientWidth || .7; let w = x1 - x0, h = y1 - y0; if (h / w > r) w = h / r; else h = w * r; m.VB = [(x0 + x1 - w) / 2, (y0 + y1 - h) / 2, w, h]; m.draw() };
+  m.focus = (ll, scale = .5) => { if (!ll || !m.VB) return; const w = m.FULL[2] * scale, h = w * m.VB[3] / m.VB[2]; const [x, y] = P(...ll); m.VB = [x - w / 2, y - h / 2, w, h]; m.draw() };
+  m.fitRoute = R => { const pts = [R.start, R.end, ...R.path.map(id => OSM.pts[id])].map(p => P(...p)); const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]); const x0 = Math.min(...xs) - 55, x1 = Math.max(...xs) + 75, y0 = Math.min(...ys) - (m.d3 ? 70 : 45), y1 = Math.max(...ys) + 45; const r = svg.clientHeight / svg.clientWidth || .7; let w = x1 - x0, h = y1 - y0; if (h / w > r) w = h / r; else h = w * r; m.VB = [(x0 + x1 - w) / 2, (y0 + y1 - h) / 2, w, h]; m.draw() };
   m.draw = () => {
     if (!m.VB) return; svg.setAttribute('viewBox', m.VB.join(' '));
     if (!OSM) { svg.innerHTML = `<text x="200" y="130" text-anchor="middle" font-size="14" fill="currentColor">지도 데이터를 불러오는 중이에요</text>`; return }
-    const fs = m.VB[2] / 55, sw = m.VB[2] / 420, pp = c => c.map(p => xy(p[0], p[1]).map(v => v.toFixed(1)).join(',')).join(' ');
+    const fs = m.VB[2] / 55, sw = m.VB[2] / 420, pp = c => c.map(p => P(p[0], p[1]).map(v => v.toFixed(1)).join(',')).join(' ');
     let s = '';
     for (const w of OSM.ways.filter(w => w.k === 'campus')) s += `<polygon points="${pp(w.n.map(id => OSM.pts[id]).filter(Boolean))}" class="m-campus"/>`;
     const st = { road: `stroke:var(--m-road);stroke-width:${sw * 7}`, foot: `stroke:var(--m-foot);stroke-width:${sw * 3.5}`, indoor: `stroke:var(--m-foot);stroke-width:${sw * 2.5};stroke-dasharray:${sw * 4} ${sw * 3}`, steps: `stroke:#c4161c;stroke-width:${sw * 4};stroke-dasharray:${sw * 2} ${sw * 1.5}` };
@@ -205,38 +211,51 @@ export function createMap(svg, opts = {}) {
     const sel = new Set(m.dest?.bid || []), camp = new Set(PLACES.flatMap(p => p.bid || []));
     const heatMax = m.heat ? Math.max(1, ...Object.values(m.heat)) : 0;
     const heatOf = b => { if (!m.heat) return 0; const p = PLACES.find(p => p.bid?.includes(b.id)); return p ? (m.heat[p.id] || 0) / heatMax : 0 };
-    for (const b of OSM.buildings) {
-      const on = sel.has(b.id), h = heatOf(b);
-      const fill = on ? 'var(--m-sel)' : h ? `rgba(196,22,28,${.18 + h * .62})` : camp.has(b.id) ? 'var(--m-bld)' : 'var(--m-bld2)';
-      s += `<polygon points="${pp(b.c)}" style="fill:${fill};stroke:${on ? 'var(--m-route)' : 'var(--m-edge)'};stroke-width:${sw * (on ? 3 : 1)}"><title>${esc(b.name || '건물')}</title></polygon>`;
+    const routeSvg = op => { if (!m.route || m.route.fail) return ''; const c = [m.route.start, ...m.route.path.map(id => OSM.pts[id]), m.route.end]; return `<g opacity="${op}"><polyline points="${pp(c)}" style="fill:none;stroke:#fff;stroke-width:${sw * 12};stroke-linecap:round;stroke-linejoin:round"/><polyline points="${pp(c)}" style="fill:none;stroke:var(--m-route);stroke-width:${sw * 7};stroke-linecap:round;stroke-linejoin:round"/></g>` };
+    const fillOf = b => { const on = sel.has(b.id), h = heatOf(b); return on ? 'var(--m-sel)' : h ? `rgba(196,22,28,${.18 + h * .62})` : camp.has(b.id) ? 'var(--m-bld)' : 'var(--m-bld2)' };
+    const roofZ = {};
+    if (!m.d3) for (const b of OSM.buildings) {
+      const on = sel.has(b.id);
+      s += `<polygon points="${pp(b.c)}" style="fill:${fillOf(b)};stroke:${on ? 'var(--m-route)' : 'var(--m-edge)'};stroke-width:${sw * (on ? 3 : 1)}"><title>${esc(b.name || '건물')}</title></polygon>`;
+    } else {
+      /* 길 → 경로 → 건물(뒤에서 앞으로, 벽 다음 지붕) → 건물에 가린 경로를 옅게 한 번 더 */
+      s += routeSvg(1);
+      const list = OSM.buildings.map(b => { const g = b.c.map(c => P(c[0], c[1])), z = hgtOf(b, camp.has(b.id)); roofZ[b.id] = z; return { b, g, z, front: Math.max(...g.map(q => q[1])) } }).sort((a, b) => a.front - b.front);
+      const f1 = v => v.toFixed(1);
+      for (const { b, g, z } of list) {
+        const on = sel.has(b.id), up = z * H, walls = [];
+        for (let i = 0; i < g.length - 1; i++) { const [x1, y1] = g[i], [x2, y2] = g[i + 1]; walls.push({ y: Math.max(y1, y2), d: `${f1(x1)},${f1(y1)} ${f1(x2)},${f1(y2)} ${f1(x2)},${f1(y2 - up)} ${f1(x1)},${f1(y1 - up)}`, lit: x2 > x1 }) }
+        walls.sort((a, b) => a.y - b.y);
+        s += `<g>${walls.map(w => `<polygon points="${w.d}" style="fill:${on ? 'var(--m-selw)' : w.lit ? 'var(--m-wall)' : 'var(--m-wall2)'};stroke:var(--m-edge);stroke-width:${sw * .6}"/>`).join('')}<polygon points="${g.map(([x, y]) => f1(x) + ',' + f1(y - up)).join(' ')}" style="fill:${fillOf(b)};stroke:${on ? 'var(--m-route)' : 'var(--m-edge)'};stroke-width:${sw * (on ? 3 : 1)}"><title>${esc(b.name || '건물')}</title></polygon></g>`;
+      }
     }
     if (m.route && !m.route.fail) {
-      const c = [m.route.start, ...m.route.path.map(id => OSM.pts[id]), m.route.end];
-      s += `<polyline points="${pp(c)}" style="fill:none;stroke:#fff;stroke-width:${sw * 12};stroke-linecap:round;stroke-linejoin:round"/><polyline points="${pp(c)}" style="fill:none;stroke:var(--m-route);stroke-width:${sw * 7};stroke-linecap:round;stroke-linejoin:round"/>`;
-      { const [x, y] = xy(...m.route.end), r = sw * 11; s += `<path d="M${x} ${y}c${-r * 1.3} ${-r * 1.6} ${-r * 1.3} ${-r * 3.4} 0 ${-r * 3.4}s${r * 1.3} ${r * 1.8} 0 ${r * 3.4}z" fill="#dc2626" stroke="#fff" stroke-width="${sw * 3}"/><circle cx="${x}" cy="${y - r * 2.1}" r="${r * .45}" fill="#fff"/>` }
-      if (m.stepAt) { const [x, y] = xy(...m.stepAt); s += `<circle cx="${x}" cy="${y}" r="${sw * 14}" style="fill:#fff;stroke:var(--m-route);stroke-width:${sw * 5}"/>` }
+      s += routeSvg(m.d3 ? .4 : 1);
+      { const [x, y] = P(...m.route.end), r = sw * 11; s += `<path d="M${x} ${y}c${-r * 1.3} ${-r * 1.6} ${-r * 1.3} ${-r * 3.4} 0 ${-r * 3.4}s${r * 1.3} ${r * 1.8} 0 ${r * 3.4}z" fill="#dc2626" stroke="#fff" stroke-width="${sw * 3}"/><circle cx="${x}" cy="${y - r * 2.1}" r="${r * .45}" fill="#fff"/>` }
+      if (m.stepAt) { const [x, y] = P(...m.stepAt); s += `<circle cx="${x}" cy="${y}" r="${sw * 14}" style="fill:#fff;stroke:var(--m-route);stroke-width:${sw * 5}"/>` }
     }
     for (const p of OSM.points) {
-      const [x, y] = xy(p.lat, p.lon);
+      const [x, y] = P(p.lat, p.lon);
       if (p.k === 'elevator' && m.layers.elevator) s += `<rect x="${x - sw * 5}" y="${y - sw * 5}" width="${sw * 10}" height="${sw * 10}" fill="#0047c8"><title>엘리베이터</title></rect>`;
       else if (p.k === 'entrance' && m.layers.entrance) s += `<circle cx="${x}" cy="${y}" r="${sw * (p.wc === 'yes' ? 5 : 3.5)}" fill="${p.wc === 'yes' ? '#0a7a3d' : '#6b6b6b'}"><title>출입구${p.wc === 'yes' ? ' (휠체어 가능)' : ''}</title></circle>`;
       else if (p.k === 'toilet' && m.layers.entrance) s += `<circle cx="${x}" cy="${y}" r="${sw * 4}" fill="#7a3db8"><title>화장실</title></circle>`;
     }
-    for (const p of PLACES) { if (!p.ll) continue; const [x, y] = xy(...p.ll), on = p === m.dest; s += `<text x="${x}" y="${y}" data-place="${p.id}" text-anchor="middle" dominant-baseline="middle" font-size="${fs * (on ? 1.25 : .95)}" font-weight="${on ? 800 : 700}" class="m-label${on ? ' on' : ''}" style="stroke-width:${fs * .35}">${p.no < 38 ? p.no + ' ' : ''}${esc(p.name)}</text>` }
-    if (m.layers.reports) { const seen = {}; for (const r of m.reports.filter(r => r.open)) { const p = PL[r.place]; if (!p?.ll) continue; const k = seen[r.place] = (seen[r.place] || 0) + 1; const [x, y] = xy(...p.ll); const cx = x + fs * 2.2 + k * fs * .7, cy = y - fs * 1.3; s += `<g><circle cx="${cx}" cy="${cy}" r="${fs * .75}" fill="${SEVC[r.sev]}" stroke="#fff" stroke-width="${sw * 2}"/><text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-size="${fs}" font-weight="800" fill="#fff">!</text><title>${esc(r.cat + ': ' + r.summary)}</title></g>` } }
-    if (m.layers.sos) for (const a of m.sos.filter(a => a.status === 'active' && a.ll)) { const [x, y] = xy(...a.ll); s += `<g><circle cx="${x}" cy="${y}" r="${sw * 22}" fill="#c4161c" opacity=".25"><animate attributeName="r" values="${sw * 10};${sw * 30};${sw * 10}" dur="1.6s" repeatCount="indefinite"/></circle><circle cx="${x}" cy="${y}" r="${sw * 8}" fill="#c4161c" stroke="#fff" stroke-width="${sw * 3}"/><text x="${x}" y="${y + fs * 1.7}" text-anchor="middle" font-size="${fs}" font-weight="800" style="fill:#c4161c;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">SOS ${esc(a.who)}</text></g>` }
-    for (const { l, na, nb } of LINK_EDGES) { const [x1, y1] = xy(...OSM.pts[na]), [x2, y2] = xy(...OSM.pts[nb]); s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" style="stroke:#7a3db8;stroke-width:${sw * 4};stroke-dasharray:${sw * 3} ${sw * 3}"><title>실내 연결: ${esc(l.note)}</title></line>` }
-    for (const b of m.blocks) { const [x, y] = xy(...b.ll), rr = b.r; s += `<g><circle cx="${x}" cy="${y}" r="${rr}" style="fill:rgba(196,22,28,.22);stroke:#c4161c;stroke-width:${sw * 3};stroke-dasharray:${sw * 5} ${sw * 3}"/><text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="${fs * 1.2}" font-weight="900" style="fill:#c4161c;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">${b.kind === 'elevator' ? 'EV✕' : '공사'}</text><title>${esc(b.label)} (${b.src})</title></g>` }
-    if (m.pin) { const [x, y] = xy(...m.pin); s += `<circle cx="${x}" cy="${y}" r="${sw * 8}" fill="#2563eb" stroke="#fff" stroke-width="${sw * 3}"/>` }
-    if (m.me) { const [x, y] = xy(...m.me); if (m.meAcc > 8) s += `<circle cx="${x}" cy="${y}" r="${m.meAcc}" style="fill:rgba(37,99,235,.10);stroke:rgba(37,99,235,.45);stroke-width:${sw * 1.5}"><title>위치 오차 범위 약 ${Math.round(m.meAcc)}m</title></circle>`; s += `<circle cx="${x}" cy="${y}" r="${sw * 16}" fill="#2563eb" opacity=".18"/><circle cx="${x}" cy="${y}" r="${sw * 8}" fill="#2563eb" stroke="#fff" stroke-width="${sw * 4}"/><text x="${x}" y="${y + fs * 1.7}" text-anchor="middle" font-size="${fs * .9}" font-weight="800" style="fill:#1d4ed8;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">${m.meLabel}</text>` }
+    for (const p of PLACES) { if (!p.ll) continue; const [x, y] = P(p.ll[0], p.ll[1], m.d3 && p.bid ? (roofZ[p.bid[0]] || 0) : 0), on = p === m.dest; s += `<text x="${x}" y="${y}" data-place="${p.id}" text-anchor="middle" dominant-baseline="middle" font-size="${fs * (on ? 1.25 : .95)}" font-weight="${on ? 800 : 700}" class="m-label${on ? ' on' : ''}" style="stroke-width:${fs * .35}">${p.no < 38 ? p.no + ' ' : ''}${esc(p.name)}</text>` }
+    if (m.layers.reports) { const seen = {}; for (const r of m.reports.filter(r => r.open)) { const p = PL[r.place]; if (!p?.ll) continue; const k = seen[r.place] = (seen[r.place] || 0) + 1; const [x, y] = P(...p.ll); const cx = x + fs * 2.2 + k * fs * .7, cy = y - fs * 1.3; s += `<g><circle cx="${cx}" cy="${cy}" r="${fs * .75}" fill="${SEVC[r.sev]}" stroke="#fff" stroke-width="${sw * 2}"/><text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-size="${fs}" font-weight="800" fill="#fff">!</text><title>${esc(r.cat + ': ' + r.summary)}</title></g>` } }
+    if (m.layers.sos) for (const a of m.sos.filter(a => a.status === 'active' && a.ll)) { const [x, y] = P(...a.ll); s += `<g><circle cx="${x}" cy="${y}" r="${sw * 22}" fill="#c4161c" opacity=".25"><animate attributeName="r" values="${sw * 10};${sw * 30};${sw * 10}" dur="1.6s" repeatCount="indefinite"/></circle><circle cx="${x}" cy="${y}" r="${sw * 8}" fill="#c4161c" stroke="#fff" stroke-width="${sw * 3}"/><text x="${x}" y="${y + fs * 1.7}" text-anchor="middle" font-size="${fs}" font-weight="800" style="fill:#c4161c;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">SOS ${esc(a.who)}</text></g>` }
+    for (const { l, na, nb } of LINK_EDGES) { const [x1, y1] = P(...OSM.pts[na]), [x2, y2] = P(...OSM.pts[nb]); s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" style="stroke:#7a3db8;stroke-width:${sw * 4};stroke-dasharray:${sw * 3} ${sw * 3}"><title>실내 연결: ${esc(l.note)}</title></line>` }
+    for (const b of m.blocks) { const [x, y] = P(...b.ll), rr = b.r; s += `<g><ellipse cx="${x}" cy="${y}" rx="${rr}" ry="${ry(rr)}" style="fill:rgba(196,22,28,.22);stroke:#c4161c;stroke-width:${sw * 3};stroke-dasharray:${sw * 5} ${sw * 3}"/><text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="${fs * 1.2}" font-weight="900" style="fill:#c4161c;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">${b.kind === 'elevator' ? 'EV✕' : '공사'}</text><title>${esc(b.label)} (${b.src})</title></g>` }
+    if (m.pin) { const [x, y] = P(...m.pin); s += `<circle cx="${x}" cy="${y}" r="${sw * 8}" fill="#2563eb" stroke="#fff" stroke-width="${sw * 3}"/>` }
+    if (m.me) { const [x, y] = P(...m.me); if (m.meAcc > 8) s += `<ellipse cx="${x}" cy="${y}" rx="${m.meAcc}" ry="${ry(m.meAcc)}" style="fill:rgba(37,99,235,.10);stroke:rgba(37,99,235,.45);stroke-width:${sw * 1.5}"><title>위치 오차 범위 약 ${Math.round(m.meAcc)}m</title></ellipse>`; s += `<circle cx="${x}" cy="${y}" r="${sw * 16}" fill="#2563eb" opacity=".18"/><circle cx="${x}" cy="${y}" r="${sw * 8}" fill="#2563eb" stroke="#fff" stroke-width="${sw * 4}"/><text x="${x}" y="${y + fs * 1.7}" text-anchor="middle" font-size="${fs * .9}" font-weight="800" style="fill:#1d4ed8;paint-order:stroke;stroke:#fff;stroke-width:${fs * .3}">${m.meLabel}</text>` }
     svg.innerHTML = s;
   };
   const zoom = (f, cx, cy) => { if (!m.VB) return; cx ??= m.VB[0] + m.VB[2] / 2; cy ??= m.VB[1] + m.VB[3] / 2; const w = Math.min(m.FULL[2] * 1.5, Math.max(60, m.VB[2] * f)), h = w * m.VB[3] / m.VB[2]; m.VB = [cx - (cx - m.VB[0]) * w / m.VB[2], cy - (cy - m.VB[1]) * h / m.VB[3], w, h]; m.draw() };
   m.zoom = zoom;
+  m.set3d = v => { m.d3 = v; m.fit(); if (m.route && !m.route.fail) m.fitRoute(m.route) };
   let drag = null, moved = 0;
   svg.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, vb: [...m.VB] }; moved = 0; svg.setPointerCapture(e.pointerId) });
   svg.addEventListener('pointermove', e => { if (!drag) return; moved = Math.hypot(e.clientX - drag.x, e.clientY - drag.y); const k = m.VB[2] / svg.clientWidth; m.VB = [drag.vb[0] - (e.clientX - drag.x) * k, drag.vb[1] - (e.clientY - drag.y) * k, m.VB[2], m.VB[3]]; m.draw() });
-  svg.addEventListener('pointerup', e => { drag = null; if (moved >= 4) return; const t = document.elementFromPoint(e.clientX, e.clientY), id = t?.dataset?.place; if (id && m.onPick) return m.onPick(PL[id]); if (m.onPoint) { const r = svg.getBoundingClientRect(); m.onPoint(toLL(m.VB[0] + (e.clientX - r.left) * m.VB[2] / r.width, m.VB[1] + (e.clientY - r.top) * m.VB[3] / r.height)) } });
+  svg.addEventListener('pointerup', e => { drag = null; if (moved >= 4) return; const t = document.elementFromPoint(e.clientX, e.clientY), id = t?.dataset?.place; if (id && m.onPick) return m.onPick(PL[id]); if (m.onPoint) { const r = svg.getBoundingClientRect(); m.onPoint(toLL(...unP(m.VB[0] + (e.clientX - r.left) * m.VB[2] / r.width, m.VB[1] + (e.clientY - r.top) * m.VB[3] / r.height))) } });
   svg.addEventListener('wheel', e => { e.preventDefault(); const r = svg.getBoundingClientRect(), k = m.VB[2] / r.width; zoom(e.deltaY > 0 ? 1.2 : .83, m.VB[0] + (e.clientX - r.left) * k, m.VB[1] + (e.clientY - r.top) * m.VB[3] / r.height) }, { passive: false });
   return m;
 }

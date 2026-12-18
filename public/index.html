@@ -136,11 +136,11 @@
   <div class="panel">
     <h2>동국대 서울캠퍼스 <span id="mapSrc">지도 불러오는 중</span></h2>
     <div class="mapbox"><svg id="map" role="img" aria-label="캠퍼스 건물, 길, 경로 지도. 건물 이름을 누르면 길 안내가 시작돼요"></svg>
-      <div class="zm"><button id="zIn" aria-label="확대">+</button><button id="zOut" aria-label="축소">−</button><button id="zFit" aria-label="전체 보기" style="font-size:13px">전체</button></div></div>
+      <div class="zm"><button id="zIn" aria-label="확대">+</button><button id="zOut" aria-label="축소">−</button><button id="zFit" aria-label="전체 보기" style="font-size:13px">전체</button><button id="z3d" aria-pressed="true" aria-label="3D 보기 켜고 끄기" style="font-size:13px">3D</button></div></div>
     <div class="legend"><span><i style="background:#8fd19e"></i>보행로</span><span><i style="background:#c4161c"></i>계단</span><span><i style="background:#b9c2cf"></i>차도</span><span><i style="background:#2563eb"></i>경로</span><span><b style="color:#0047c8">■</b> 엘리베이터</span><span><b style="color:#c4161c">◌</b> 통제</span></div>
     <div class="mbar">
       <label for="startSel">출발</label><select id="startSel"></select>
-      <button class="btn alt sm" id="dioBtn">3D로 보기</button>
+      <button class="btn alt sm" id="dioBtn">3D 모형 보기</button>
     </div>
     <div class="note" id="gpsNote" aria-live="polite" style="padding:0 16px 10px"></div>
     <div class="layers" id="layers" hidden></div>

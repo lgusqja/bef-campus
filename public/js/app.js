@@ -129,7 +129,9 @@ $('v-home').addEventListener('click', e => {
 });
 
 /* ================= 지도 ================= */
-const map = createMap($('map'));
+const map = createMap($('map'), { d3: store.get('d3', true) });
+$('z3d').setAttribute('aria-pressed', map.d3); $('z3d').textContent = map.d3 ? '2D' : '3D';
+$('z3d').onclick = () => { map.set3d(!map.d3); store.set('d3', map.d3); $('z3d').setAttribute('aria-pressed', map.d3); $('z3d').textContent = map.d3 ? '2D' : '3D'; $('z3d').setAttribute('aria-label', map.d3 ? '위에서 보는 2D 지도로 바꾸기' : '입체 3D 지도로 바꾸기') };
 map.onPick = p => { if (p) navTo(p) };
 $('zIn').onclick = () => map.zoom(.7); $('zOut').onclick = () => map.zoom(1.4); $('zFit').onclick = () => map.fit();
 const LAYERS = { steps: '계단', elevator: '엘리베이터', entrance: '출입구·화장실', reports: '제보' };
