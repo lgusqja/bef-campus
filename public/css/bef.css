@@ -618,3 +618,6 @@ a.link{font-size:13px;color:var(--mute);text-decoration:none}
 #v-jobs .btn{min-height:44px}
 #jobMore{width:100%;background:var(--surface);margin-top:14px}
 @media(max-width:390px){.jobFilters{column-gap:7px}.jobFilters label{font-size:13px;gap:5px}}
+/* + 가 붙은 머리줄 버튼: 기호와 글자를 붙여 한 덩어리로 */
+.pagehead .btn.sm{gap:4px;padding:8px 16px 8px 12px}
+.pagehead .btn.sm svg{width:16px;height:16px}

@@ -85,7 +85,7 @@ function showSeg(attr, prefix, v) {
 segs('mx', 'mx-');
 
 $('prof').innerHTML = Object.entries(PROFILES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
-$('prof').onchange = () => { if (user) { user.type = $('prof').value; setUser(user) } else store.set('gtype', $('prof').value); voice.set(myType() !== 'deaf'); syncVoice(); syncHeader(); syncV(); if (ROUTE && !ROUTE.fail) showRoute(route(ROUTE.dest), routeCard); say(prof().label + ' 프로필로 바꿨어요. 경로는 ' + MODE_LABEL[prof().mode] + ' 기준이에요.') };
+$('prof').onchange = () => { if (user) { user.type = $('prof').value; setUser(user) } else store.set('gtype', $('prof').value); voice.set(myType() !== 'deaf'); syncVoice(); syncHeader(); syncV(); renderHome(); if (ROUTE && !ROUTE.fail) showRoute(route(ROUTE.dest), routeCard); say(prof().label + ' 프로필로 바꿨어요. 경로는 ' + MODE_LABEL[prof().mode] + ' 기준이에요.') };
 const syncVoice = () => { $('voiceBtn').setAttribute('aria-pressed', voice.on); $('voiceBtn').textContent = voice.on ? '켜짐' : '꺼짐' };
 $('voiceBtn').onclick = () => { voice.set(!voice.on); syncVoice() };
 syncVoice();
@@ -169,14 +169,16 @@ function acadRow(a) {
   return `<div class="erow acad"><span class="date"><b>${d.getDate()}</b><small>${d.getMonth() + 1}월</small></span><span class="body"><b>${esc(a.t)}</b><small>${when}${a.o ? ' · ' + esc(a.o) : ''}</small></span><span class="acc ${on ? 'good' : ''}">${on ? (a.s === a.e ? '오늘' : left ? `${left}일 남음` : '오늘까지') : `${left}일 뒤`}</span></div>`;
 }
 function renderAcad(box, head, n) { const l = acadNext(n); $(box).innerHTML = l.map(acadRow).join(''); $(head).hidden = !l.length }
+/* 길 찾기 타일의 한 줄: 이동 프로필마다 다르다 */
+const WAYSUB = { wheel: '계단 없는 길', blind: '음성으로 안내', deaf: '글자로 안내', walk: '계단 적은 길', none: '가장 빠른 길' };
 function renderHome() {
   { const nEv = meetups.filter(e => e.when > Date.now()).length, nOpen = matches.filter(m => m.status === 'open').length;   /* 인사말 대신 지금 캠퍼스에 있는 것을 제목으로 */
     $('h-home').textContent = isHelper(user) ? (nOpen ? `도움을 기다리는 요청 ${nOpen}건` : '지금은 열린 요청이 없어요') : (nEv ? `다가오는 행사 ${nEv}개` : '오늘의 캠퍼스') }
   const tile = (act, icon, t, s, main) => `<button class="tile${main ? ' main' : ''}" data-act="${act}"><span class="ic">${IC[icon]}</span><b>${t}</b><small>${s}</small></button>`;
   const nOpen = matches.filter(m => m.status === 'open').length;
   $('homeCta').innerHTML = isHelper(user)
-    ? tile('helplist', 'heart', '도와주기', nOpen ? `요청 ${nOpen}건` : '요청 보기', 1) + tile('way', 'map', '길 찾기', '계단 없는 길')
-    : tile('newhelp', 'heart', '도움 요청', '동행 · 대필 · 읽기', 1) + tile('way', 'map', '길 찾기', '계단 없는 길');
+    ? tile('helplist', 'heart', '도와주기', nOpen ? `요청 ${nOpen}건` : '요청 보기', 1) + tile('way', 'map', '길 찾기', WAYSUB[myType()] || '나에게 맞는 길')
+    : tile('newhelp', 'heart', '도움 요청', '동행 · 대필 · 읽기', 1) + tile('way', 'map', '길 찾기', WAYSUB[myType()] || '나에게 맞는 길');
   const rows = [];
   const mine = matches.filter(m => !m.sample && m.status !== 'done' && m.status !== 'open' && (m.by === user?.name || (user?.hid && m.helper === user.hid)));
   if (mine.length) rows.push(`<button data-go="match" data-seg="mine"><span class="dot"></span><span><b>${esc(mine[0].title)}</b><small>${FLOW.find(f => f[0] === mine[0].status)[1]} 단계${mine.length > 1 ? ` · 외 ${mine.length - 1}건` : ''}</small></span>${IC.chev}</button>`);
