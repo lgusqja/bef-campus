@@ -977,3 +977,7 @@ nav.side .nb.mute{background:var(--card);color:var(--mute)}
 .brd[open] summary b{white-space:normal}
 .brd .mc,.brd .mc.mine{background:none;box-shadow:none;border-radius:0;padding:4px 16px 16px}
 .brd .mc h3{display:none}
+/* 역할 C: 숫자 카드는 개수(4~5개)와 상관없이 한 줄. 좁은 화면만 2칸 */
+.shell .kpis{grid-template-columns:repeat(auto-fit,minmax(0,1fr));grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+@media(max-width:980px){.shell .kpis{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}}
+.shell .report .kpis.rk{grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}
