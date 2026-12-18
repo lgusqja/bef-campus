@@ -20,7 +20,7 @@ bc && (bc.onmessage = e => listeners.forEach(f => f(e.data)));
 addEventListener('storage', e => { if (e.key?.startsWith('bef.')) listeners.forEach(f => f({ type: 'storage', data: e.key.slice(4) })) });
 
 /* ---------- 데이터 묶음 (시드 + 저장) ---------- */
-import { SEED, SEED_VERSION, SAMPLE } from './seed.js';
+import { SEED, SEED_VERSION } from './seed.js';
 /* 시드가 바뀌면 예전 시연 데이터(지어낸 제보 등)를 지운다. 로그인과 설정은 남긴다 */
 if (store.get('seedv', 0) !== SEED_VERSION) { Object.keys(SEED).forEach(k => localStorage.removeItem('bef.' + k)); store.set('seedv', SEED_VERSION) }
 export const DB = {
@@ -29,8 +29,8 @@ export const DB = {
   reset() { Object.keys(SEED).forEach(k => { localStorage.removeItem('bef.' + k); push(k, structuredClone(SEED[k])) }); emit('db', { k: '*' }) },
   shared: false,
   /* 둘러보기용 예시 데이터를 넣거나(sample 표시) 지운다 */
-  loadSample() { for (const k of Object.keys(SAMPLE)) { if (k === 'timetable') continue; const cur = (this.load(k) || []).filter(x => !x.sample); this.save(k, [...structuredClone(SAMPLE[k]).map(x => ({ ...x, sample: true })), ...cur]) } },
-  clearSample() { for (const k of Object.keys(SAMPLE)) if (k !== 'timetable') this.save(k, (this.load(k) || []).filter(x => !x.sample)) }
+  /* 예시(sample: true) 항목만 지운다. 넣는 건 scripts/seed-demo.mjs */
+  clearSample() { for (const k of ['reports', 'matches', 'helpers', 'supports', 'posts', 'sos', 'closures', 'meetups']) { const v = this.load(k) || []; if (v.some(x => x.sample)) this.save(k, v.filter(x => !x.sample)) } }
 };
 /* 기기 간 공유: 서버(/api/db)에 저장소가 있으면 저장할 때 올리고 3초마다 바뀐 것을 받아 온다.
    서버가 없거나 저장소가 없으면 조용히 브라우저 저장소만 쓴다(같은 브라우저의 탭끼리는 BroadcastChannel로 공유). */

@@ -584,7 +584,7 @@ function recMeetups() {
 /* 목록에서는 한 줄, 누르면 상세 시트 */
 function eventRow(e) {
   const d = new Date(e.when), a = accOfPlace(e.place), mine = matches.some(m => m.eventId === e.id && m.by === user?.name);
-  return `<button class="erow" data-ev="${e.id}"><span class="date"><b>${d.getDate()}</b><small>${d.getMonth() + 1}월</small></span><span class="body"><b>${esc(e.title)}</b><small>${esc(e.kind)} · ${esc(PLACE_NAME[e.place])} · ${d.toTimeString().slice(0, 5)}</small><span class="tags">${isBF(e) ? '<span class="ok">배리어프리</span>' : a !== 'unk' && a !== 'good' ? `<span class="${a === 'none' ? 'r' : ''}">${ACC_LABEL[a]}</span>` : ''}${mine ? '<span class="y">동행 요청함</span>' : ''}</span></span>${IC.chev}</button>`;
+  return `<button class="erow" data-ev="${e.id}"><span class="date"><b>${d.getDate()}</b><small>${d.getMonth() + 1}월</small></span><span class="body"><b>${esc(e.title)}</b><small>${esc(e.kind)} · ${esc(PLACE_NAME[e.place])} · ${d.toTimeString().slice(0, 5)}</small><span class="tags">${e.sample ? '<span>예시</span>' : ''}${isBF(e) ? '<span class="ok">배리어프리</span>' : a !== 'unk' && a !== 'good' ? `<span class="${a === 'none' ? 'r' : ''}">${ACC_LABEL[a]}</span>` : ''}${mine ? '<span class="y">동행 요청함</span>' : ''}</span></span>${IC.chev}</button>`;
 }
 function eventDetail(e) {
   const { a, lines } = accessCard(e), d = new Date(e.when);
@@ -592,7 +592,7 @@ function eventDetail(e) {
   let act;
   if (!isHelper(user)) act = mine ? `<button class="btn alt" data-go-help="1">동행 요청 ${FLOW.find(f => f[0] === mine.status)[1]} 단계</button>` : `<button class="btn" data-want="${e.id}">가고 싶어요</button>`;
   else act = open ? `<button class="btn" data-go-help="1">동행 요청 ${open}건 보기</button>` : '';
-  return `<div class="evd"><div class="tags"><span class="y">${esc(e.kind)}</span>${isBF(e) ? '<span class="ok">배리어프리 행사</span>' : ''}${isBFHost(e.host) ? '<span class="ok">인증 주최</span>' : ''}</div>
+  return `<div class="evd"><div class="tags"><span class="y">${esc(e.kind)}</span>${e.sample ? '<span>예시</span>' : ''}${isBF(e) ? '<span class="ok">배리어프리 행사</span>' : ''}${isBFHost(e.host) ? '<span class="ok">인증 주최</span>' : ''}</div>
   <h2>${esc(e.title)}</h2>
   <ul class="facts"><li>${IC.clock}<span>${when(e.when)}</span></li><li>${IC.pin}<span>${esc(PLACE_NAME[e.place])} ${esc(e.floor || '')}</span></li><li>${IC.heart}<span>${esc(e.host)}</span></li></ul>
   ${e.note ? `<p class="desc">${esc(e.note)}</p>` : ''}
@@ -836,7 +836,7 @@ $('sosDlg').addEventListener('close', () => clearInterval(sosT));
 function openSettings() { $('prov').value = S.prov; $('base').value = S.base; $('model').value = S.model; $('apikey').value = S.key; $('dlg').showModal() }
 $('aiStat').onclick = openSettings; $('aiStat').style.cursor = 'pointer';
 $('dlg').onclose = () => { if ($('dlg').returnValue !== 'save') return; saveSettings({ prov: $('prov').value, base: $('base').value || 'https://api.openai.com/v1', model: $('model').value.trim(), key: $('apikey').value.trim() }); syncHeader() };
-$('resetData').onclick = () => { if (confirm('예전 버전에서 남은 예시 데이터를 지울까요? 직접 올린 내용은 남아요.')) { DB.clearSample(); reload(); renderAll(); toast('예시 데이터를 지웠어요') } };
+$('resetData').onclick = () => { if (confirm('예시 데이터를 모두 지울까요? 직접 올린 내용은 남아요.')) { DB.clearSample(); reload(); renderAll(); toast('예시 데이터를 지웠어요') } };
 addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
   const i = '1234567'.indexOf(e.key); if (i >= 0) return tab(VIEWS[i]);
