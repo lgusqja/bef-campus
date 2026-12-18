@@ -542,7 +542,11 @@ body{word-break:keep-all;overflow-wrap:anywhere}
 #v-assist .heard{text-align:left;font-size:13px;min-height:0;margin:0 4px 12px}#v-assist .heard:empty{display:none}
 
 /* 길 찾기: 지도를 위에, 그 아래에 입력창과 답변 */
-body.on-assist .shell2{grid-template-columns:minmax(0,1fr)!important;max-width:880px!important}
+body.on-assist .shell2{grid-template-columns:minmax(0,1fr)!important;max-width:880px}
+@media(min-width:861px){
+  body.on-assist.g-way .shell2{max-width:1520px;padding-block-start:24px}
+  body.on-assist.g-way #v-assist{width:100%;max-width:960px;justify-self:center}
+}
 body.on-assist .shell2>main{display:contents}
 body.on-assist #subnav{order:0}
 body.on-assist .shell2 aside.ai{order:1;position:static!important}
@@ -768,6 +772,9 @@ a.link{font-size:13px;color:var(--mute);text-decoration:none}
 .mapbox.dway-box>svg,.mapbox.dway-box>.zm{display:none}
 .dway-frame{display:block;width:100%;height:min(600px,64vh);border:0}
 body.on-assist .dway-frame{height:min(520px,56vh)}
+@media(min-width:861px){
+  body.on-assist.g-way .dway-frame{height:clamp(440px,68dvh,920px)}
+}
 .ai .panel:has(.dway-box)>.legend,.ai .panel:has(.dway-box)>.mbar{display:none}
 .dway{display:grid;gap:16px;padding:16px 20px 20px}
 .dway svg{width:18px;height:18px;flex:none}
