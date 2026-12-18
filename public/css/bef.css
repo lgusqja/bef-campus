@@ -831,3 +831,10 @@ body.on-assist .dway-frame{height:min(520px,56vh)}
   .dway-detail{margin:0 -16px -16px;padding:0 16px}
   .dway-frame{height:min(480px,56vh)}
 }
+
+/* 역할 D: 홈 길 찾기 타일에 캠퍼스 그림 배경, 메뉴는 연한 주황 */
+#homeCta .tile[data-act=way]{background:linear-gradient(to top,rgb(20 12 6/.82),rgb(20 12 6/.3) 55%,rgb(20 12 6/.05)),url(../img/home-way.jpg) center/cover;color:#fff}
+#homeCta .tile[data-act=way] small{color:#fff;opacity:.9}
+#homeCta .tile[data-act=way] b,#homeCta .tile[data-act=way] small{text-shadow:0 1px 3px rgb(0 0 0/.55)}
+@media(min-width:861px){.rail{background:light-dark(#fff8f2,#16110d)}}
+@media(max-width:860px){nav.tabs{background:light-dark(#fff8f2,#16110d)}}
