@@ -4,7 +4,7 @@ import { PLACES, PL, OSM, loadCampus, createMap, routeTo, routeSummary, MODE_LAB
 import { retrieve, KB } from './rag.js';
 import { certHTML } from './cert.js';
 import { ACCESS, accessFor, SRC_A, WELL } from './access.js';
-import { elevatorAdvice, indoorInfo, ELEVATORS, LINKS, SRC_INDOOR } from './indoor.js';
+import { elevatorAdvice, indoorInfo, ELEVATORS, LINKS, SRC_INDOOR, parseTrip, indoorPlan, ALIAS } from './indoor.js';
 import { score, recommend as recommendAll, FLOW, NEED2SKILL } from './matchcore.js';
 
 let user = getUser();
@@ -136,6 +136,7 @@ const SYS_ASSIST = () => `너는 동국대학교 서울캠퍼스 장애학생을
 - navigate, info: 목적지는 장소 목록의 id에서만 고른다. 경로를 자세히 설명하지 않는다(앱이 실제 지도로 계산한다). 목적지 정보와 주의 사항만 말한다. 통제(고장·공사)가 목적지나 가는 길에 관련되면 반드시 경고한다.
 - support: 반드시 [검색된 문서] 안의 내용만 근거로 답한다. 문서에 없는 기한, 금액, 연락처는 지어내지 않고 "센터 확인이 필요해요"라고 말한다. "학교 절차" 문서는 예시 규정일 수 있으니 최종 확인은 센터에서 한다고 한 번만 짧게 덧붙인다. 해야 할 일을 steps에, 신청이 필요한 제도면 apply에 신청 종류(${QA.map(q => q[0]).join(', ')} 중 하나)를, 근거로 쓴 문서 id를 cite에 넣는다.
 - 층을 말하면(예: 신공학관 5층) 장소 정보의 엘리베이터 운행 층을 보고 어느 엘리베이터를 타야 하는지, 타면 안 되는 엘리베이터는 무엇인지 알려 준다. 건물 사이 실내 연결이 도움이 되면 알려 주되, 계단 연결은 휠체어·보행 보조 사용자에게 권하지 않는다.
+- 장소 정보와 실내 동선 메모를 그대로 읽지 않는다. 질문에 필요한 것만 골라 사용자 상황(프로필, 출발 층, 도착 층)에 맞는 행동 순서로 바꿔 말한다. [앱이 계산한 층 이동 방법]이 있으면 그 내용을 따르고 어긋나게 말하지 않는다. 그 안의 outdoor가 true면 intent는 navigate, false면 info로 한다.
 - 모르는 사실은 지어내지 않는다. 사용자 프로필(${prof().label})에 맞춰 말한다: ${prof().needs}.
 - 반드시 아래 JSON 하나만 출력한다.
 {"reply":"답","intent":"navigate","destination":"장소 id 또는 null","warnings":["주의 사항"],"steps":["할 일"],"apply":null,"cite":["문서 id"]}`;
@@ -143,24 +144,34 @@ let HIST = [];
 const stu = () => `학생: ${user?.name || '익명'}, 이동 프로필 ${prof().label}, 필요한 도움 ${(user?.needs || []).join(', ') || '미등록'}`;
 function docsCtx(docs) { return docs.map(d => `<문서 id="${d.id}" 종류="${d.kind}" 출처="${d.src}">\n${d.title}\n${d.text}\n</문서>`).join('\n') }
 const whereNow = () => NAV.on && POS ? '실시간 위치 추적 중' : $('startSel').value === 'gps' ? '현재 GPS 위치' : (PL[$('startSel').value]?.name || '신공학관') + ' 근처';
-const assistUser = (q, docs) => `${HIST.length ? '최근 대화:\n' + HIST.map(h => `사용자: ${h.q}\n베프: ${h.a}`).join('\n') + '\n\n' : ''}현재 시각: ${nowHM()} (${DAYS[new Date().getDay()]}요일)
+function tripPlan(q) {
+  const t = parseTrip(q, PLACES); if (!t || !(t.to.floor || t.from?.floor)) return null;
+  const wheel = prof().mode === 'wheel', plan = indoorPlan(t, wheel, id => PLACE_NAME[id]);
+  /* 보도로 확인된 '엘리베이터 없음' 건물은 휠체어로 위층에 갈 수 없다고 분명히 말한다 */
+  const noEl = accessFor(t.to.id).find(a => a.cat === '엘리베이터 없음');
+  if (noEl && t.to.floor > 1 && (!plan || plan.unknown)) return { outdoor: !wheel, dest: t.to.id, text: wheel ? `${PLACE_NAME[t.to.id]}에는 엘리베이터가 없어서 휠체어로는 ${t.to.floor}층에 갈 수 없어요(${SRC_A.name} ${SRC_A.date} 기준). 수업이 있다면 접근 가능한 강의실로 바꿔 달라고 센터에 이동 지원을 신청할 수 있어요. "이동 지원 신청"이라고 말해 보세요.` : `${PLACE_NAME[t.to.id]}에는 엘리베이터가 없어서 ${t.to.floor}층은 계단으로 올라가야 해요(${SRC_A.name} ${SRC_A.date} 기준). 출입구까지 안내할게요.` };
+  return plan;
+}
+const assistUser = (q, docs, plan) => `${HIST.length ? '최근 대화:\n' + HIST.map(h => `사용자: ${h.q}\n베프: ${h.a}`).join('\n') + '\n\n' : ''}현재 시각: ${nowHM()} (${DAYS[new Date().getDay()]}요일)
 ${stu()}
 현재 위치: ${whereNow()}${ROUTE && !ROUTE.fail ? ` / 안내 중인 목적지: ${ROUTE.dest.name}` : ''}
 오늘 시간표: ${todayTT().map(c => `${c.t}-${c.e} ${c.c} (${c.room}, id=${c.p})`).join(' / ') || '없음'}
 장소(id=이름: 정보): ${PLACES.map(p => `${p.id}=${p.name}${placeInfo(p) ? ': ' + placeInfo(p) : ''}`).join(' / ')}
 통제 중(고장·공사): ${blocks().map(b => `${b.label} (${b.src}${b.until ? ', ' + new Date(b.until).toTimeString().slice(0, 5) + '까지' : ''})`).join(' / ') || '없음'}
 열린 제보: ${openReps().map(r => `${PLACE_NAME[r.place]}: ${r.cat}, ${r.summary}. 대안: ${r.advice}`).join(' / ') || '없음'}
-
+${plan ? `\n[앱이 계산한 층 이동 방법]\n${JSON.stringify({ text: plan.text, outdoor: plan.outdoor, destination: plan.dest })}\n` : ''}
 [검색된 문서]
 ${docsCtx(docs) || '(관련 문서 없음)'}
 
 질문: ${q}`;
 const RE_SUP = /신청|시험|연장|편의|강의자료|자료를|ppt|속기|수어|통역|안 ?들려|보조기기|빌리|장학|봉사시간|확인서|학점|규정|제도|권리|차별|상담|기숙사|수강/i;
-function demoAssist(q, docs) {
+function demoAssist(q, docs, plan) {
   const base = { warnings: [], steps: [], apply: null, cite: [], destination: null };
-  const mk = (p, lead) => { const w = blocks().filter(b => b.place === p.id).map(b => `${b.label} (${b.src})`); return { ...base, reply: `${lead}${placeInfo(p) ? ' ' + p.name + ' ' + placeInfo(p) + '.' : ''}${w.length ? ' 주의하세요. ' + w.join(', ') + '.' : ''}`, intent: 'navigate', destination: p.id, warnings: w } };
+  const mk = (p, lead) => { const w = blocks().filter(b => b.place === p.id).map(b => `${b.label} (${b.src})`); return { ...base, reply: `${lead}${w.length ? ' 주의하세요. ' + w.join(', ') + '.' : ''}`, intent: 'navigate', destination: p.id, warnings: w } };
+  if (plan) return { ...base, reply: plan.text, intent: plan.outdoor ? 'navigate' : 'info', destination: plan.dest };
   const last = HIST[HIST.length - 1];
-  const hit = (/거기|그 ?건물|그곳/.test(q) && last?.dest && PL[last.dest]) || PLACES.slice().sort((a, b) => b.name.length - a.name.length).find(p => q.includes(p.name) || q.includes(p.name.replace(/관$/, '')) || (p.name.length > 3 && q.includes(p.name.replace(/[A-Z0-9]$/, ''))));
+  const al = Object.keys(ALIAS).sort((a, b) => b.length - a.length).find(k => q.includes(k));
+  const hit = (/거기|그 ?건물|그곳/.test(q) && last?.dest && PL[last.dest]) || PLACES.slice().sort((a, b) => b.name.length - a.name.length).find(p => q.includes(p.name) || q.includes(p.name.replace(/관$/, '')) || (p.name.length > 3 && q.includes(p.name.replace(/[A-Z0-9]$/, '')))) || (al && PL[ALIAS[al]]) || null;
   if (/수업|강의실|다음 ?교시/.test(q) && !RE_SUP.test(q)) { const c = nextClass(); if (c && PL[c.p]) return mk(PL[c.p], `다음 수업은 ${c.when} ${c.c}, ${c.room}이에요.`) }
   if (/고장|제보|막혔|공사/.test(q)) return { ...base, reply: '제보 화면을 열게요. 사진과 설명을 올리면 다른 학생들의 경로가 바로 그 지점을 피해 가요.', intent: 'report' };
   if (/같이|동행|도와줄|도우미 ?(구|찾|필요)/.test(q)) return { ...base, reply: '같이 갈 학생을 찾아 드릴게요. 동행 요청을 쓰면 AI가 잘 맞는 도우미를 추천해요.', intent: 'match' };
@@ -194,7 +205,7 @@ function routeHTML(R) {
 function showRoute(R, card) { ROUTE = R; stepIdx = -1; routeCard = card; map.route = R; map.stepAt = null; map.dest = R?.dest || map.dest; const box = card?.querySelector('.go-route'); if (box) box.innerHTML = routeHTML(R); if (R && !R.fail) map.fitRoute(R); else map.draw() }
 function navTo(p) {
   if (!p) return; tab('assist'); navStop();
-  const card = addMsg('chat', 'a', `<div>${esc(p.name)}${placeInfo(p) ? ': ' + esc(placeInfo(p)) : ''}</div><div class="go"><b>${esc(p.name)}까지 길 안내</b><div class="go-route"></div></div>`);
+  const card = addMsg('chat', 'a', `<div>${esc(p.name)}으로 안내할게요.</div><div class="go"><b>${esc(p.name)}까지 길 안내</b><div class="go-route"></div></div>`);
   const R = route(p); showRoute(R, card); HIST = [...HIST, { q: p.name + ' 가는 길', a: routeSummary(R), dest: p.id }].slice(-6);
   pipe([{ t: '목적지 선택', d: p.name, st: 'done' }, { t: '통제 지점 반영', d: blocks().map(b => b.label).join(', ') || '없음', st: 'done' }, { t: '실제 지도로 경로 계산', d: R && !R.fail ? routeSummary(R) : '경로를 찾지 못했어요', st: 'done' }]);
   say(R && !R.fail ? routeSummary(R) : `${p.name} 위치를 지도에 표시했어요.`);
@@ -215,12 +226,13 @@ async function assist(q, box) {
   box ||= $('v-support').classList.contains('on') ? 'supChat' : 'chat';
   addMsg(box, 'u', esc(q));
   if (quickCommand(q)) return afterReply(Promise.resolve());
-  const docs = retrieve(q, 3);
+  const docs = retrieve(q, 3), plan = tripPlan(q);
   const { out } = await run({
     input: q, context: [
+      ...(plan ? [{ t: '층 이동 방법 계산 (등록된 엘리베이터·실내 연결)', d: plan.text }] : []),
       { t: `규정 검색 (BM25 · 문서 ${KB.length}건 중 상위 ${docs.length}건)`, html: docs.length ? `<ol style="margin:4px 0 0;padding-left:18px">${docs.map(d => `<li>${esc(d.title)} <span class="note">· ${esc(d.kind)} · 점수 ${d.score}</span></li>`).join('')}</ol>` : '관련 문서 없음' },
       { t: '함께 넣은 맥락', d: `최근 대화 ${HIST.length}턴, ${stu()}, 위치 ${whereNow()}, 시간표 ${todayTT().length}개, 건물 ${PLACES.length}곳${FAC.length ? ' + 공공데이터 편의시설' : ''}, 통제 ${blocks().length}곳, 열린 제보 ${openReps().length}건` }],
-    system: SYS_ASSIST(), user: assistUser(q, docs), demo: () => demoAssist(q, docs)
+    system: SYS_ASSIST(), user: assistUser(q, docs, plan), demo: () => demoAssist(q, docs, plan)
   });
   const p = PL[out.destination], sup = out.intent === 'support';
   HIST = [...HIST, { q, a: String(out.reply || '').slice(0, 240), dest: p?.id || HIST[HIST.length - 1]?.dest }].slice(-6);
