@@ -450,7 +450,7 @@ function micStart() {
   if (listening) return; heardTxt = '';
   if (!SR) { heard('이 브라우저는 음성 인식을 지원하지 않아요. 입력창을 써 주세요.'); if (vOn()) say('이 브라우저는 음성 인식을 지원하지 않아요. 크롬에서 열어 주세요.'); return }
   /* 브라우저에 따라 끝났다는 신호(onend)가 오지 않거나 stop이 듣지 않는 경우가 있어, 끝내는 일을 직접 한다:
-     말이 확정되면 바로, 말이 1.6초 멈추면, 아무 말이 없으면 8초 뒤, 아무리 길어도 20초 뒤에 끝낸다 */
+     말이 확정되면 바로, 말이 1.6초 멈추면, 아무 말이 없으면 5초 뒤, 아무리 길어도 10초 뒤에 끝낸다 */
   const r = rec = new SR(); r.lang = 'ko-KR'; r.interimResults = true;
   let ended = false, quietT = null;
   const finish = () => {
@@ -459,7 +459,7 @@ function micStart() {
     if (heardTxt) { heard('들은 말: ' + heardTxt); ask(heardTxt) } else if (convo) heard('말이 없어서 듣기를 멈췄어요. 다시 누르면 들어요');
   };
   const arm = ms => { clearTimeout(quietT); quietT = setTimeout(finish, ms) };
-  const maxT = setTimeout(finish, 20000);
+  const maxT = setTimeout(finish, 10000);
   r.onresult = e => { let f = '', p = ''; for (const x of e.results) (x.isFinal ? f += x[0].transcript : p += x[0].transcript); heardTxt = (f + p).trim(); $('heard').textContent = heardTxt; hearing(true); arm(f && !p ? 900 : 1600) };   /* 사파리는 말하는 도중에도 확정 표시를 보내는 경우가 있어, 확정돼도 잠깐 더 기다린다 */
   /* 소리가 잡히는 동안에는 음성 모드 화면이 빠르게 깜빡인다(말소리 시작·끝 신호와 인식 결과가 올 때) */
   let hearT = null; const hearing = on => { clearTimeout(hearT); $('vmode').classList.toggle('hear', on); if (on) hearT = setTimeout(() => $('vmode').classList.remove('hear'), 1200) };
@@ -467,7 +467,7 @@ function micStart() {
   r.onend = finish;
   r.onerror = e => { if (e.error !== 'no-speech' && e.error !== 'aborted') { heard('마이크를 쓸 수 없어요 (' + e.error + ')'); if (vOn()) say(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? '마이크 권한이 꺼져 있어요. 브라우저에서 마이크를 허용해 주세요.' : '마이크를 쓸 수 없어요.') } finish() };
   micStop = finish;
-  try { if (vOn()) beep(880); r.start(); setMic(true); heard('듣고 있어요'); arm(8000) } catch (e) { ended = true; clearTimeout(maxT) }
+  try { if (vOn()) beep(880); r.start(); setMic(true); heard('듣고 있어요'); arm(5000) } catch (e) { ended = true; clearTimeout(maxT) }
 }
 let micStop = () => { };
 function micToggle() { if (listening) return micStop(); hush(); if (!manualStart) startGPS(true); micStart() }
