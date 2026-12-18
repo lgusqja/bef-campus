@@ -36,54 +36,39 @@
 
 <div class="shell2">
 <main id="main" tabindex="-1">
-<div class="seg subnav" role="tablist" id="subnav" hidden></div>
+<div class="subnav" role="tablist" id="subnav" hidden></div>
 <section class="view on" id="v-home" aria-labelledby="h-home">
-  <div class="hero2">
-    <p class="hi" id="homeHi">안녕하세요</p>
-    <h1 id="h-home">오늘 캠퍼스, 어디든 함께 가요</h1>
-    <button class="talk" id="homeTalk"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><span><b>베프에게 말하기</b><small>"명진관 가는 길 알려줘"처럼 말해 보세요</small></span></button>
-  </div>
+  <h1 class="hello" id="h-home">안녕하세요</h1>
+  <button class="askbar" id="homeTalk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>베프에게 말하기</span></button>
+  <div class="cta2" id="homeCta"></div>
   <div class="hstat" id="homeStatus" aria-live="polite"></div>
-  <h2 class="sec">메뉴</h2>
-  <div class="menu" id="homeMenu"></div>
+  <div class="sechead"><h2>다가오는 행사</h2><button class="link" data-go="together">전체 보기</button></div>
+  <div class="list" id="homeEvents"></div>
 </section>
 
 <section class="view" id="v-together" aria-labelledby="h-together">
-  <h1 id="h-together">학교 행사 함께 가기</h1>
-  <p class="lead">축제, 공연, 특강 같은 학교 행사에 장애학생도 편하게 갈 수 있게 해요. 행사마다 접근성 카드가 붙고, "가고 싶어요"를 누르면 동행해 줄 학생과 이어져요. 동행한 학생은 봉사시간과 마일리지 실적을 받아요.</p>
-  <div class="row" id="tgFilter" style="margin-bottom:12px"></div>
-  <div class="list" id="tgList" style="margin-top:0"></div>
-  <h2 style="margin-top:22px">행사 등록 <span class="note">주최 측(학생회, 공연 단체, 학과, 센터)이 올려요</span></h2>
-  <form class="f card" id="tgForm">
-    <div class="grid2"><label>종류<select id="tgKind"></select></label><label>주최<input type="text" id="tgHost" required placeholder="예: 총학생회 축제기획단"></label></div>
-    <label>행사 이름<input type="text" id="tgTitle" required placeholder="예: 가을 축제 메인 무대"></label>
-    <div class="grid3"><label>건물<select id="tgPlace"></select></label><label>층·장소<input type="text" id="tgFloor" placeholder="예: 2층 소극장, 야외"></label><label>날짜와 시간<input type="datetime-local" id="tgWhen" required></label></div>
-    <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:6px">준비한 접근성 지원 <span class="note">2개 이상이면 "배리어프리 행사" 배지가 붙어요</span></legend><div class="checks" id="tgPrep"></div></fieldset>
-    <label>소개<textarea id="tgNote" placeholder="행사 내용, 처음 오는 사람에게 알려 줄 점"></textarea></label>
-    <div class="card" id="tgPreview" style="box-shadow:none" aria-live="polite"></div>
-    <button class="btn">행사 등록</button>
-  </form>
+  <div class="pagehead"><h1 id="h-together">행사</h1><button class="btn sm" id="tgNew"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>행사 등록</button></div>
+  <div class="chips" id="tgFilter"></div>
+  <div class="list" id="tgList"></div>
 </section>
 
 <section class="view" id="v-assist" aria-labelledby="h-assist">
   <h1 id="h-assist">어디로 갈까요?</h1>
-  <p class="lead">마이크를 누르고 말하면 길 안내, 지원 제도, 제보, 동행을 한 번에 도와드려요. 스페이스 바로도 켜고 끌 수 있어요.</p>
   <div class="mic">
     <button class="mbtn" id="micBtn" aria-label="베프에게 말하기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <div class="mlab" id="micLab">눌러서 말하기</div>
     <div class="heard" id="heard" aria-live="polite"></div>
     <button class="chip" id="convoBtn" aria-pressed="false">연속 대화 끔</button>
   </div>
-  <form class="ask" id="askForm"><label class="sr" for="askIn">가고 싶은 곳이나 질문</label><input id="askIn" placeholder="또는 여기에 입력하세요" autocomplete="off"><button class="btn">묻기</button></form>
+  <form class="ask" id="askForm"><label class="sr" for="askIn">가고 싶은 곳이나 질문</label><input id="askIn" placeholder="어디로 갈까요?" autocomplete="off"><button class="btn">묻기</button></form>
   <div class="row" id="chips"></div>
   <div class="chat" id="chat" aria-live="polite"></div>
 </section>
 
 <section class="view" id="v-eye" aria-labelledby="h-eye">
-  <h1 id="h-eye">카메라로 앞을 읽어 드려요</h1>
-  <p class="lead">GPS가 약한 건물 입구와 실내에서 쓰는 기능이에요. 모드를 고르고 찍으면 AI가 소리로 알려 줘요.</p>
+  <h1 id="h-eye">카메라 눈</h1>
   <div class="modes" role="group" aria-label="카메라 모드" id="modes"></div>
-  <div class="cam"><span class="tag" id="camTag">카메라 꺼짐</span><div class="ph" id="camPh">카메라 켜기를 누르거나 사진을 올려 주세요.</div><video id="vid" autoplay playsinline muted hidden></video><img id="shot" alt="" hidden></div>
+  <div class="cam"><span class="tag" id="camTag">카메라 꺼짐</span><div class="ph" id="camPh">카메라를 켜세요</div><video id="vid" autoplay playsinline muted hidden></video><img id="shot" alt="" hidden></div>
   <div class="row">
     <button class="btn" id="camOn">카메라 켜기</button>
     <button class="btn y" id="snap" disabled>지금 읽어 줘 <kbd>C</kbd></button>
@@ -94,8 +79,7 @@
 </section>
 
 <section class="view" id="v-report" aria-labelledby="h-report">
-  <h1 id="h-report">막힌 길을 알려 주세요</h1>
-  <p class="lead">사진과 한 줄 설명을 올리면 AI가 종류, 심각도, 영향받는 학생을 분류해요. 통행 불가 제보는 경로 계산에서 바로 피해 가요.</p>
+  <h1 id="h-report">배리어 제보</h1>
   <form class="f card" id="repForm">
     <label>사진<input type="file" id="repFile" accept="image/*" capture="environment"></label>
     <img class="thumb" id="repThumb" alt="올린 사진 미리보기">
@@ -103,40 +87,26 @@
     <label for="repText">무슨 일이 있나요?<textarea id="repText" placeholder="예: 신공학관 1층 엘리베이터가 멈춰 있어요"></textarea></label>
     <button class="btn y" id="repGo">AI로 분류하고 올리기</button>
   </form>
-  <h2 style="margin-top:24px">캠퍼스 제보 <span id="repCount" class="note"></span></h2>
+  <div class="sechead"><h2>최근 제보</h2><span id="repCount" class="note"></span></div>
   <div class="list" id="repList"></div>
 </section>
 
 <section class="view" id="v-match" aria-labelledby="h-match">
-  <h1 id="h-match">도움 주고받기</h1>
-  <p class="lead" id="matchLead"></p>
-  <div class="seg" role="tablist" aria-label="동행 화면">
-    <button role="tab" data-mx="find" aria-selected="true">도움 요청 목록</button>
+  <div class="pagehead"><h1 id="h-match">도움</h1><button class="btn sm" id="mNewBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span id="mxNew">도움 요청</span></button></div>
+  <div class="seg" role="tablist" aria-label="도움 목록">
+    <button role="tab" data-mx="find" aria-selected="true">요청</button>
     <button role="tab" data-mx="mine" aria-selected="false">진행 중</button>
-    <button role="tab" data-mx="new" aria-selected="false" id="mxNew">도움 요청 쓰기</button>
   </div>
-  <div id="mx-find"><div class="row" id="mFilter" style="margin-bottom:12px"></div><div class="list" id="mList"></div></div>
+  <div id="mx-find"><div class="chips" id="mFilter"></div><div class="list" id="mList"></div></div>
   <div id="mx-mine" hidden><div class="list" id="mMine"></div></div>
-  <div id="mx-new" hidden>
-    <form class="f card" id="mForm">
-      <div class="grid2"><label>활동 종류<select id="mCat"></select></label><label>장소<select id="mPlace"></select></label></div>
-      <label>제목<input type="text" id="mTitle" required placeholder="예: 수업 끝나고 도서관까지 같이 가요"></label>
-      <div class="grid2"><label>날짜와 시간<input type="datetime-local" id="mWhen" required></label><label>예상 시간(분)<input type="number" id="mDur" min="10" max="480" step="10" value="60"></label></div>
-      <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:6px">필요한 도움</legend><div class="checks" id="mNeeds"></div></fieldset>
-      <label>하고 싶은 말<textarea id="mNote" placeholder="도우미에게 알려 줄 점"></textarea></label>
-      <button class="btn y">요청 올리고 AI 추천 받기</button>
-    </form>
-    <div id="mRec"></div>
-  </div>
 </section>
 
 <section class="view" id="v-support" aria-labelledby="h-support">
-  <h1 id="h-support">편의지원 신청</h1>
-  <p class="lead">필요한 지원을 고르면 AI가 신청서와 교수님께 보낼 이메일 초안을 써 드려요. 제도가 궁금하면 음성 비서에게 물어보세요.</p>
+  <div class="pagehead"><h1 id="h-support">편의지원</h1></div>
   <div class="qa" id="qa"></div>
-  <div class="chat" id="supChat" aria-live="polite" style="margin:0 0 20px"></div>
-  <h2>내 신청</h2>
-  <div class="list" id="supMine" style="margin-top:0"></div>
+  <div class="chat" id="supChat" aria-live="polite"></div>
+  <div class="sechead"><h2>내 신청</h2></div>
+  <div class="list" id="supMine"></div>
 </section>
 
 <section class="view" id="v-profile" aria-labelledby="h-profile">
@@ -144,8 +114,8 @@
   <div id="pfBox"></div>
   <div class="card setcard" style="margin-top:14px">
     <h3 style="margin:0">설정</h3>
-    <div class="rowline"><label for="prof" style="display:block">이동 프로필 <span class="note" style="display:block;font-weight:500">경로와 안내 방식이 바뀌어요</span></label><select id="prof"></select></div>
-    <div class="rowline"><span><b>음성으로 읽어 주기</b></span><button class="chip" id="voiceBtn" aria-pressed="true">켜짐</button></div>
+    <div class="rowline"><label for="prof">이동 프로필</label><select id="prof"></select></div>
+    <div class="rowline"><span><b>음성 안내</b></span><button class="chip" id="voiceBtn" aria-pressed="true">켜짐</button></div>
     <div class="rowline"><span><b>AI 연결</b></span><button class="st" id="aiStat">확인 중</button></div>
   </div>
 </section>
@@ -165,21 +135,20 @@
     <div class="layers" id="layers" hidden></div>
   </div>
   <div class="panel" id="facPanel" hidden><h2>건물 편의시설 <span>공공데이터포털</span></h2><div class="pipe" id="facList" style="max-height:300px;overflow:auto"></div></div>
-  <details class="panel" id="aiPanel">
+  <details class="panel" id="aiPanel" hidden>
     <summary>AI 처리 과정 <span id="pModel"></span></summary>
     <div class="pipe" id="pipe"><p class="note" style="margin:0">질문하거나 사진을 올리면 입력, 함께 넣은 맥락, 모델의 답이 여기에 단계별로 보여요.</p></div>
     <div class="stats"><div><b id="sRep">0</b><span>열린 제보</span></div><div><b id="sAi">0</b><span>AI 호출</span></div><div><b id="sMs">-</b><span>최근 응답</span></div></div>
   </details>
 </aside>
 </div>
-<footer><div>지도 © OpenStreetMap 기여자(ODbL) · 건물 접근성 기록: 동대신문(2025.04), 재학생 제보 · 3D: 팀 동국대 디오라마 · <span id="srcs"></span></div><div style="margin-top:6px">경로는 지도 데이터와 제보를 바탕으로 계산해 실제 통행과 다를 수 있어요. 지원 제도 안내는 학교 확인 전의 일반 절차예요. <a href="/privacy">개인정보와 이용 안내</a> · <a href="/admin">센터 관리자</a></div></footer>
+<footer><a href="/privacy">개인정보와 이용 안내</a> · <a href="/admin">센터 관리자</a> · 지도 © OpenStreetMap<span id="srcs" hidden></span></footer>
 
 <button class="fab asst" id="asstFab" aria-label="베프에게 말하기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="30" height="30"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
 <button class="fab" id="sosBtn" aria-label="SOS 긴급 호출"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="M12 8v5M12 16v.5"/></svg>SOS</span></button>
 
 <dialog id="login"><form class="dbody" id="loginForm">
-  <h2>베프캠퍼스 시작하기</h2>
-  <p class="note">학교 이메일로 재학생인지 확인해요. 이름과 프로필은 이 기기에 저장돼요.</p>
+  <h2>시작하기</h2>
   <label>이름<input type="text" id="lgName" required autocomplete="name"></label>
   <label>학교 이메일<input type="email" id="lgEmail" required placeholder="아이디@dongguk.edu"></label>
   <div class="row"><button class="btn alt sm" type="button" id="lgSend">인증 코드 받기</button><span class="note" id="lgCodeNote"></span></div>
@@ -188,18 +157,17 @@
     <div class="checks"><label><input type="radio" name="role" value="student" checked>도움이 필요한 학생</label><label><input type="radio" name="role" value="helper">동행을 제공하는 학생</label></div></fieldset>
   <label id="lgTypeL">이동 프로필<select id="lgType"></select></label>
   <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:6px" id="lgNeedsT">필요한 도움</legend><div class="checks" id="lgNeeds"></div></fieldset>
-  <p class="note" style="margin:0">시작하면 <a href="/privacy" target="_blank" rel="noopener">개인정보와 이용 안내</a>에 동의하는 것으로 봐요.</p>
+  <p class="note"><a href="/privacy" target="_blank" rel="noopener">개인정보와 이용 안내</a></p>
   <div class="row"><button class="btn y">시작하기</button></div>
 </form></dialog>
 
 <dialog class="sos" id="sosDlg" aria-labelledby="sosH"><div class="dbody">
   <h2 id="sosH" style="color:var(--red)">긴급 호출</h2>
   <div class="count" id="sosCount" aria-live="assertive">5</div>
-  <p id="sosMsg" style="text-align:center;font-weight:700">초 뒤 현재 위치를 보내요</p>
+  <p id="sosMsg" style="text-align:center;font-weight:700">초 뒤 위치를 보내요</p>
   <div class="card"><b>현재 위치</b><div id="sosWhere">확인 중…</div></div>
   <div class="sosto" id="sosTo"></div>
   <div class="row"><button class="btn alt" id="sosCancel" style="flex:1">취소</button><button class="btn red" id="sosNow" style="flex:1">지금 보내기</button><a class="btn red" href="tel:119" style="flex:1">119 전화</a></div>
-  <p class="note">장애학생지원센터 관리자 화면에 바로 표시돼요. 문자·전화 자동 발송은 아직 연결되지 않았으니, 생명이 위급하면 119 전화를 누르세요.</p>
 </div></dialog>
 
 <dialog class="wide" id="dio"><form method="dialog" style="padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
@@ -219,6 +187,29 @@
 </form></dialog>
 
 <dialog id="certDlg" class="wide"><div class="dbody"><div id="certBox"></div><div class="row"><button class="btn" id="certPrint">인쇄 · PDF 저장</button><button class="btn alt" onclick="this.closest('dialog').close()">닫기</button></div></div></dialog>
+<dialog class="sheet" id="tgDlg" aria-labelledby="tgDlgH"><div class="dbody"><div class="sheethead"><h2 id="tgDlgH">행사 등록</h2><button class="x" data-close aria-label="닫기">✕</button></div>
+<form class="f" id="tgForm">
+    <div class="grid2"><label>종류<select id="tgKind"></select></label><label>주최<input type="text" id="tgHost" required placeholder="예: 총학생회 축제기획단"></label></div>
+    <label>행사 이름<input type="text" id="tgTitle" required placeholder="예: 가을 축제 메인 무대"></label>
+    <div class="grid3"><label>건물<select id="tgPlace"></select></label><label>층·장소<input type="text" id="tgFloor" placeholder="예: 2층 소극장, 야외"></label><label>날짜와 시간<input type="datetime-local" id="tgWhen" required></label></div>
+    <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:6px">준비한 접근성 지원</legend><div class="checks" id="tgPrep"></div></fieldset>
+    <label>소개<textarea id="tgNote" placeholder="행사 내용"></textarea></label>
+    <div id="tgPreview" class="preview" aria-live="polite"></div>
+    <button class="btn">행사 등록</button>
+  </form>
+</div></dialog>
+<dialog class="sheet" id="evDlg" aria-label="행사 상세"><div class="dbody"><div class="sheethead"><span></span><button class="x" data-close aria-label="닫기">✕</button></div><div id="evBox"></div></div></dialog>
+<dialog class="sheet" id="mDlg" aria-labelledby="mDlgH"><div class="dbody"><div class="sheethead"><h2 id="mDlgH">도움 요청</h2><button class="x" data-close aria-label="닫기">✕</button></div>
+<form class="f" id="mForm">
+      <div class="grid2"><label>활동 종류<select id="mCat"></select></label><label>장소<select id="mPlace"></select></label></div>
+      <label>제목<input type="text" id="mTitle" required placeholder="예: 수업 끝나고 도서관까지 같이 가요"></label>
+      <div class="grid2"><label>날짜와 시간<input type="datetime-local" id="mWhen" required></label><label>예상 시간(분)<input type="number" id="mDur" min="10" max="480" step="10" value="60"></label></div>
+      <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:6px">필요한 도움</legend><div class="checks" id="mNeeds"></div></fieldset>
+      <label>하고 싶은 말<textarea id="mNote" placeholder="도우미에게 알려 줄 점"></textarea></label>
+      <button class="btn y">요청 올리기</button>
+    </form>
+<div id="mRec"></div>
+</div></dialog>
 <div class="sr" aria-live="assertive" id="sayLive"></div>
 <script type="module" src="/js/app.js"></script>
 </body>

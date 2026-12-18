@@ -16,9 +16,26 @@ const openReps = () => reports.filter(r => r.open);
 const prof = () => PROFILES[user?.type || 'wheel'];
 const meHelper = () => helpers.find(h => h.id === user?.hid);
 
+/* ================= 공통: 아이콘, 빈 화면, 시트 ================= */
+const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const IC = {
+  cal: svg('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>'),
+  heart: svg('<path d="M12 21s-7-4.5-9.5-9A5 5 0 0 1 12 6.5 5 5 0 0 1 21.5 12C19 16.5 12 21 12 21z"/>'),
+  map: svg('<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/>'),
+  doc: svg('<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M14 3v5h5"/>'),
+  flag: svg('<path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/>'),
+  chev: svg('<path d="m9 6 6 6-6 6"/>'),
+  pin: svg('<path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.800 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>'),
+  clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+};
+const emptyHTML = (icon, text, btn) => `<div class="empty"><span class="eic">${IC[icon]}</span><p>${text}</p>${btn || ''}</div>`;
+const sheet = id => { const d = $(id); if (!d.open) d.showModal(); return d };
+document.addEventListener('click', e => { const x = e.target.closest('[data-close]'); if (x) x.closest('dialog').close() });
+document.querySelectorAll('dialog.sheet').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close() }));
+
 /* ================= 공통: 탭, 헤더 ================= */
 /* 아래 탭은 5개 묶음이고, 묶음 안에 하위 화면이 있으면 위쪽에 작은 전환 버튼을 띄운다 */
-const GROUPS = { home: [['home', '홈']], together: [['together', '행사 함께 가기']], help: [['match', '도움 주고받기'], ['support', '편의지원 신청']], way: [['assist', '음성 비서'], ['eye', '카메라 눈'], ['report', '배리어 제보']], me: [['profile', '내 활동']] };
+const GROUPS = { home: [['home', '홈']], together: [['together', '행사 함께 가기']], help: [['match', '도움'], ['support', '편의지원']], way: [['assist', '길 찾기'], ['eye', '카메라'], ['report', '제보']], me: [['profile', '내 활동']] };
 const VIEWS = Object.values(GROUPS).flat().map(x => x[0]);
 const groupOf = v => Object.keys(GROUPS).find(g => GROUPS[g].some(x => x[0] === v)) || 'home';
 function tab(v) {
@@ -26,7 +43,7 @@ function tab(v) {
   const g = groupOf(v);
   document.querySelectorAll('nav.tabs [role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.g === g));
   document.querySelectorAll('section.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
-  const subs = GROUPS[g]; $('subnav').hidden = subs.length < 2;
+  const subs = GROUPS[g]; $('subnav').hidden = subs.length < 2; document.body.classList.toggle('has-sub', subs.length > 1);
   $('subnav').innerHTML = subs.map(([id, t]) => `<button role="tab" data-sv="${id}" aria-selected="${id === v}">${t}</button>`).join('');
   if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
   document.body.classList.toggle('on-assist', v === 'assist' || v === 'home');
@@ -103,27 +120,29 @@ const ICON = {
 const todayTT = () => { const d = DAYS[new Date().getDay()]; const t = TT.filter(c => !c.d || c.d === d).sort((a, b) => a.t.localeCompare(b.t)); return t };
 const nextClass = () => { const n = nowHM(), t = todayTT(); const c = t.find(c => c.e > n); return c ? { ...c, when: c.t } : t[0] ? { ...t[0], when: '내일 ' + t[0].t } : null };
 /* 홈: 인사, 말하기 버튼, 지금 알아 둘 것 몇 줄, 큰 메뉴 카드. 피드는 두지 않는다 */
-const MENU = [
-  ['together', '행사 함께 가기', '축제, 공연, 특강 접근성과 동행', '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3 3-5 6-5s6 2 6 5M12 20c0-3 3-5 6-5 1.5 0 3 .5 4 1.5"/>'],
-  ['match', '도움 주고받기', '이동 동행, 대필, 자료 읽기', '<path d="M12 21s-7-4.5-9.5-9A5 5 0 0 1 12 6.5 5 5 0 0 1 21.5 12C19 16.5 12 21 12 21z"/>'],
-  ['assist', '길 찾기', '계단 없는 길, 말로 묻기', '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/>'],
-  ['profile', '내 활동', '봉사시간, 마일리지 실적, 확인서', '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>'],
-];
 function renderHome() {
-  $('homeHi').textContent = user ? `${user.name}님, 안녕하세요` : '안녕하세요';
-  $('h-home').textContent = isHelper(user) ? '오늘, 누군가의 베프가 되어 볼까요' : '오늘 캠퍼스, 누구와 함께할까요';
-  $('homeMenu').innerHTML = MENU.map(([v, t, s, ic]) => `<button data-go="${v}"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic}</svg></span><b>${t}</b><small>${s}</small></button>`).join('');
+  $('h-home').innerHTML = user ? `${esc(user.name)}님,<br>${isHelper(user) ? '오늘 누구를 도와줄까요?' : '오늘 누구와 함께할까요?'}` : '안녕하세요';
+  const tile = (act, icon, t, s, main) => `<button class="tile${main ? ' main' : ''}" data-act="${act}"><span class="ic">${IC[icon]}</span><b>${t}</b><small>${s}</small></button>`;
+  const nOpen = matches.filter(m => m.status === 'open').length;
+  $('homeCta').innerHTML = isHelper(user)
+    ? tile('helplist', 'heart', '도와주기', nOpen ? `요청 ${nOpen}건` : '요청 보기', 1) + tile('way', 'map', '길 찾기', '계단 없는 길')
+    : tile('newhelp', 'heart', '도움 요청', '동행 · 대필 · 읽기', 1) + tile('way', 'map', '길 찾기', '계단 없는 길');
   const rows = [];
-  for (const { m, a } of recMeetups().slice(0, 2)) rows.push(`<button data-go="together"><span class="dot g"></span><span><b>${esc(m.kind)} · ${esc(m.title)}</b><small>${when(m.when)} · ${esc(PLACE_NAME[m.place])} · ${isBF(m) ? '배리어프리 행사' : ACC_LABEL[a]}</small></span></button>`);
-  if (isHelper(user)) { const pick = recommendFor(meHelper())[0]; if (pick) rows.push(`<button data-go="match"><span class="dot b"></span><span><b>도움 요청 · ${esc(pick.m.title)}</b><small>${esc(PLACE_NAME[pick.m.place])} · ${when(pick.m.when)} · 봉사시간 인정</small></span></button>`) }
-  const mine = matches.filter(m => !['done'].includes(m.status) && m.status !== 'open' && (m.by === user?.name || (user?.hid && m.helper === user.hid)));
-  if (mine.length) rows.push(`<button data-go="match" data-seg="mine"><span class="dot y"></span><span><b>진행 중인 도움 ${mine.length}건</b><small>${esc(mine[0].title)} · ${FLOW.find(f => f[0] === mine[0].status)[1]} 단계</small></span></button>`);
-  const c = nextClass(); if (c && !isHelper(user)) rows.push(`<button data-nav="${esc(c.p)}"><span class="dot b"></span><span><b>다음 수업 ${esc(c.when)} · ${esc(c.c)}</b><small>${esc(c.room)} · 누르면 길 안내</small></span></button>`);
+  const mine = matches.filter(m => m.status !== 'done' && m.status !== 'open' && (m.by === user?.name || (user?.hid && m.helper === user.hid)));
+  if (mine.length) rows.push(`<button data-go="match" data-seg="mine"><span class="dot"></span><span><b>${esc(mine[0].title)}</b><small>${FLOW.find(f => f[0] === mine[0].status)[1]} 단계${mine.length > 1 ? ` · 외 ${mine.length - 1}건` : ''}</small></span>${IC.chev}</button>`);
+  const c = nextClass(); if (c && !isHelper(user)) rows.push(`<button data-nav="${esc(c.p)}"><span class="dot b"></span><span><b>${esc(c.c)}</b><small>${esc(c.when)} · ${esc(c.room)}</small></span>${IC.chev}</button>`);
   $('homeStatus').innerHTML = rows.join(''); $('homeStatus').hidden = !rows.length;
+  const ev = recMeetups().slice(0, 3);
+  $('homeEvents').innerHTML = ev.map(x => eventRow(x.m)).join('') || emptyHTML('cal', '등록된 행사가 없어요', '<button class="btn sm alt" data-act="newevent">행사 등록</button>');
 }
 $('v-home').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'homeTalk') { tab('assist'); micToggle(); return }
+  if (b.dataset.ev) return openEvent(b.dataset.ev);
+  if (b.dataset.act === 'newhelp') return openHelpForm();
+  if (b.dataset.act === 'helplist') { tab('match'); showSeg('mx', 'mx-', 'find'); return }
+  if (b.dataset.act === 'way') return tab('assist');
+  if (b.dataset.act === 'newevent') return openEventForm();
   if (b.dataset.nav) { tab('assist'); navTo(PL[b.dataset.nav]); return }
   if (b.dataset.go) { tab(b.dataset.go); if (b.dataset.seg) showSeg('mx', 'mx-', b.dataset.seg) }
 });
@@ -265,10 +284,10 @@ function demoAssist(q, docs, plan) {
 const addMsg = (box, who, html) => { const d = document.createElement('div'); d.className = 'msg ' + who; d.innerHTML = html; $(box).prepend(d); return d };
 const modeBtns = m => `<div class="modes2" role="group" aria-label="경로 조건">${Object.entries(MODE_LABEL).map(([k, v]) => `<button data-mode="${k}" aria-pressed="${k === m}">${v}</button>`).join('')}</div>`;
 function routeHTML(R) {
-  if (!R) return `<div class="note" style="color:#333;margin-top:6px">지도 데이터가 연결되면 실제 길로 경로를 계산해요.</div>`;
+  if (!R) return `<div class="note">지도를 불러오는 중이에요</div>`;
   if (R.fail) return `<div class="route"><div class="sum">${esc(routeSummary(R))}</div>${modeBtns(R.mode)}</div>`;
   const reps = openReps().filter(x => x.place === R.dest.id);
-  return `<div class="route"><div class="sum">${esc(routeSummary(R))}</div>${R.avoided.length ? `<div class="tags">${R.avoided.map(b => `<span class="r">우회: ${esc(b.label)} · ${b.src}</span>`).join('')}</div>` : ''}${reps.length ? `<div class="warn">${reps.map(r => esc(r.cat + ': ' + r.advice)).join('<br>')}</div>` : ''}${accessFor(R.dest.id).map(a => `<div class="fact"><b>${esc(a.cat)}</b> ${esc(a.text)}${a.advice ? ' <b>' + esc(a.advice) + '.</b>' : ''} <a href="${SRC_A.url}" target="_blank" rel="noopener">${SRC_A.name} ${SRC_A.date}</a></div>`).join('')}<ol>${R.steps.map((s, i) => `<li data-i="${i}">${esc(s.t)}</li>`).join('')}</ol>${modeBtns(R.mode)}<div class="row" style="margin-top:8px"><button class="btn sm" data-go="start">실시간 안내 시작 (GPS)</button><button class="btn alt sm" data-go="sim">미리 걸어 보기</button><button class="btn alt sm" data-go="next">다음 안내 <kbd>N</kbd></button><button class="btn alt sm" data-go="stop">안내 끝</button>${DIORAMA_VIEW[R.dest.id] ? `<button class="btn alt sm" data-go="3d">도착지 3D로 미리 보기</button>` : ''}<button class="btn alt sm" data-go="match">같이 갈 사람 찾기</button></div><div class="note navstat" aria-live="polite"></div></div>`;
+  return `<div class="route"><div class="sum">${esc(routeSummary(R))}</div>${R.avoided.length ? `<div class="tags">${R.avoided.map(b => `<span class="r">우회: ${esc(b.label)} · ${b.src}</span>`).join('')}</div>` : ''}${reps.length ? `<div class="warn">${reps.map(r => esc(r.cat + ': ' + r.advice)).join('<br>')}</div>` : ''}${accessFor(R.dest.id).map(a => `<div class="fact"><b>${esc(a.cat)}</b> ${esc(a.text)}${a.advice ? ' <b>' + esc(a.advice) + '.</b>' : ''} <a href="${SRC_A.url}" target="_blank" rel="noopener">${SRC_A.name} ${SRC_A.date}</a></div>`).join('')}<ol>${R.steps.map((s, i) => `<li data-i="${i}">${esc(s.t)}</li>`).join('')}</ol>${modeBtns(R.mode)}<div class="row" style="margin-top:8px"><button class="btn sm" data-go="start">안내 시작</button><button class="btn alt sm" data-go="sim">미리 걸어 보기</button><button class="btn alt sm" data-go="stop">끝</button>${DIORAMA_VIEW[R.dest.id] ? `<button class="btn alt sm" data-go="3d">3D</button>` : ''}<button class="btn alt sm" data-go="match">동행 요청</button></div><div class="note navstat" aria-live="polite"></div></div>`;
 }
 function showRoute(R, card) { ROUTE = R; stepIdx = -1; routeCard = card; map.route = R; map.stepAt = null; map.dest = R?.dest || map.dest; const box = card?.querySelector('.go-route'); if (box) box.innerHTML = routeHTML(R); if (R && !R.fail) map.fitRoute(R); else map.draw() }
 function navTo(p) {
@@ -337,7 +356,7 @@ async function assist(q, box) {
   }
   if (out.intent === 'match') h += `<div class="row" style="margin-top:8px"><button class="btn y sm" data-jump="match">도움 요청 쓰기</button></div>`;
   if (out.intent === 'together') h += `<div class="row" style="margin-top:8px"><button class="btn y sm" data-jump="together">함께하기 열기</button></div>`;
-  h += `<div class="meta">${used === 'demo' && AI.mode() !== 'demo' ? 'AI 연결이 잠시 끊겨 기본 응답으로 답했어요' : esc(AI.label())}</div>`;
+  if (used === 'demo') h += `<div class="meta">AI 연결이 끊겨 기본 응답으로 답했어요</div>`;
   const card = addMsg(box, 'a', h);
   let R = null;
   if (nav) { navStop(); map.dest = p; R = route(p); showRoute(R, card); if (R && !R.fail) pipe([...lastPipe, { t: '통제 지점 반영', d: blocks().map(b => b.label).join(', ') || '없음', st: 'done' }, { t: '실제 지도로 경로 계산', d: routeSummary(R), st: 'done' }]) }
@@ -412,13 +431,13 @@ $('chat').addEventListener('click', e => {
   if (b.dataset.go === 'stop') { navStop(); hush() }
   if (b.dataset.go === 'next') { routeCard = card; goStep(stepIdx + 1) }
   if (b.dataset.go === '3d') open3D(ROUTE?.dest?.id, 'eye');
-  if (b.dataset.go === 'match') { tab('match'); showSeg('mx', 'mx-', 'new'); $('mPlace').value = ROUTE?.dest?.id || 'lib'; $('mCat').value = '수업 이동' }
+  if (b.dataset.go === 'match') { openHelpForm(); $('mPlace').value = ROUTE?.dest?.id || 'lib'; $('mCat').value = '수업 이동' }
   if (b.dataset.applyType) { tab('support'); applyForm(b.dataset.applyType) }
-  if (b.dataset.jump === 'match') { tab('match'); showSeg('mx', 'mx-', 'new') }
+  if (b.dataset.jump === 'match') openHelpForm();
   if (b.dataset.jump === 'together') tab('together');
   if (b.hasAttribute('data-where-cam')) openWhere();
 });
-['다음 수업 강의실 어디야?', '명진관 가는 길 알려줘', '거기 엘리베이터 있어?', '신공학관 5층 가려면 어느 엘리베이터 타?', '시험시간 연장 어떻게 신청해?', '여기 어디야', '같이 갈 사람이 필요해'].forEach(c => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = c; b.onclick = () => ask(c); $('chips').append(b) });
+['명진관 가는 길', '여기 어디야', '신공학관 5층 엘리베이터', '시험시간 연장 신청'].forEach(c => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = c; b.onclick = () => ask(c); $('chips').append(b) });
 const ask = (q, box) => followUp(q) ? (addMsg(box || ($('v-support').classList.contains('on') ? 'supChat' : 'chat'), 'u', esc(q)), afterReply(Promise.resolve())) : assist(q, box);
 $('askForm').onsubmit = e => { e.preventDefault(); ask($('askIn').value, 'chat'); $('askIn').value = '' };
 
@@ -563,56 +582,69 @@ function recMeetups() {
   const now = Date.now();
   return meetups.filter(m => m.when > now - 3600e3).map(m => ({ m, a: accOfPlace(m.place) })).sort((x, y) => (isBF(y.m) - isBF(x.m)) || x.m.when - y.m.when);
 }
-function eventCard(e) {
-  const { a, lines } = accessCard(e), bf = isBF(e), host = isBFHost(e.host);
-  const reqs = matches.filter(m => m.eventId === e.id), mine = reqs.find(m => m.by === user?.name), open = reqs.filter(m => m.status === 'open').length;
-  let act = '';
-  if (!isHelper(user)) act = mine ? `<span class="note">동행 요청을 보냈어요 · ${FLOW.find(f => f[0] === mine.status)[1]} 단계</span><button class="btn alt sm" data-go-help="1">진행 보기</button>` : `<button class="btn sm" data-want="${e.id}">가고 싶어요</button>`;
-  else act = open ? `<button class="btn y sm" data-go-help="1">이 행사 동행 요청 ${open}건 보기</button>` : '<span class="note">아직 동행 요청이 없어요</span>';
-  return `<article class="mc tg"><div class="top"><span class="cat">${esc(e.kind)}</span>${e.sample ? '<span class="tags" style="margin:0"><span class="y">예시</span></span>' : ''}${bf ? '<span class="acc good">배리어프리 행사</span>' : ''}<span class="note">${when(e.when)} · ${esc(PLACE_NAME[e.place])} ${esc(e.floor || '')}</span></div>
-  <h3>${esc(e.title)}</h3><div class="who">주최 ${esc(e.host)}${host ? ' <span class="acc good">배리어프리 인증 주최</span>' : ''}</div>${e.note ? `<div>${esc(e.note)}</div>` : ''}
-  <div class="card" style="box-shadow:none;padding:12px 14px"><b>접근성 카드</b> <span class="acc ${a}">${ACC_LABEL[a]}</span><ul style="margin:6px 0 0;padding-left:20px;font-size:14.5px">${lines.map(l => `<li>${esc(l)}</li>`).join('')}${(e.prep || []).length ? `<li>준비된 지원: ${e.prep.map(esc).join(', ')}</li>` : '<li>주최 측이 준비한 접근성 지원이 아직 없어요</li>'}</ul><div class="note" style="margin-top:4px">건물 정보: ${SRC_A.name} ${SRC_A.date}, 재학생 제보, 오픈스트리트맵 경로 계산</div></div>
-  <div class="wantbox"></div>
-  <div class="row">${act}<button class="btn alt sm" data-tg-nav="${e.place}">가는 길</button>${reqs.length ? `<span class="note">동행 요청 ${reqs.length}건</span>` : ''}</div></article>`;
+/* 목록에서는 한 줄, 누르면 상세 시트 */
+function eventRow(e) {
+  const d = new Date(e.when), a = accOfPlace(e.place), mine = matches.some(m => m.eventId === e.id && m.by === user?.name);
+  return `<button class="erow" data-ev="${e.id}"><span class="date"><b>${d.getDate()}</b><small>${d.getMonth() + 1}월</small></span><span class="body"><b>${esc(e.title)}</b><small>${esc(e.kind)} · ${esc(PLACE_NAME[e.place])} · ${d.toTimeString().slice(0, 5)}</small><span class="tags">${isBF(e) ? '<span class="ok">배리어프리</span>' : a !== 'unk' && a !== 'good' ? `<span class="${a === 'none' ? 'r' : ''}">${ACC_LABEL[a]}</span>` : ''}${mine ? '<span class="y">동행 요청함</span>' : ''}</span></span>${IC.chev}</button>`;
 }
+function eventDetail(e) {
+  const { a, lines } = accessCard(e), d = new Date(e.when);
+  const reqs = matches.filter(m => m.eventId === e.id), mine = reqs.find(m => m.by === user?.name), open = reqs.filter(m => m.status === 'open').length;
+  let act;
+  if (!isHelper(user)) act = mine ? `<button class="btn alt" data-go-help="1">동행 요청 ${FLOW.find(f => f[0] === mine.status)[1]} 단계</button>` : `<button class="btn" data-want="${e.id}">가고 싶어요</button>`;
+  else act = open ? `<button class="btn" data-go-help="1">동행 요청 ${open}건 보기</button>` : '';
+  return `<div class="evd"><div class="tags"><span class="y">${esc(e.kind)}</span>${isBF(e) ? '<span class="ok">배리어프리 행사</span>' : ''}${isBFHost(e.host) ? '<span class="ok">인증 주최</span>' : ''}</div>
+  <h2>${esc(e.title)}</h2>
+  <ul class="facts"><li>${IC.clock}<span>${when(e.when)}</span></li><li>${IC.pin}<span>${esc(PLACE_NAME[e.place])} ${esc(e.floor || '')}</span></li><li>${IC.heart}<span>${esc(e.host)}</span></li></ul>
+  ${e.note ? `<p class="desc">${esc(e.note)}</p>` : ''}
+  <div class="accbox"><div class="row"><b>접근성</b><span class="acc ${a}">${ACC_LABEL[a]}</span></div><ul>${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>${(e.prep || []).length ? `<div class="tags">${e.prep.map(p => `<span class="ok">${esc(p)}</span>`).join('')}</div>` : ''}</div>
+  <div class="wantbox"></div>
+  <div class="actions">${act}<button class="btn alt" data-tg-nav="${e.place}">가는 길</button></div></div>`;
+}
+function openEvent(id) { const e = meetups.find(x => x.id === id); if (!e) return; $('evBox').innerHTML = eventDetail(e); $('evBox').dataset.id = id; sheet('evDlg') }
+function openEventForm() { if (!user) return openLogin(); previewEvent(); sheet('tgDlg') }
+$('tgNew').onclick = openEventForm;
 function renderTogether() {
   $('tgFilter').innerHTML = ['전체', ...KINDS].map(k => `<button class="chip" data-tf="${k}" aria-pressed="${k === tgFilt}">${k}</button>`).join('');
   const now = Date.now(), list = meetups.filter(m => m.when > now - 3600e3 && (tgFilt === '전체' || m.kind === tgFilt)).sort((a, b) => a.when - b.when);
-  $('tgList').innerHTML = list.map(eventCard).join('') || '<div class="empty">아직 등록된 행사가 없어요. 주최 측이나 장애학생지원센터가 아래에서 등록할 수 있어요</div>';
+  $('tgList').innerHTML = list.map(eventRow).join('') || emptyHTML('cal', '등록된 행사가 없어요', '<button class="btn sm" data-act="newevent">행사 등록</button>');
   if (!$('tgKind').options.length) { $('tgKind').innerHTML = KINDS.map(k => `<option>${k}</option>`).join(''); $('tgPlace').innerHTML = placeOptions('student'); $('tgPrep').innerHTML = PREP.map(p => `<label><input type="checkbox" value="${p}">${p}</label>`).join(''); const d = new Date(Date.now() + 3 * 864e5); d.setHours(18, 0, 0, 0); $('tgWhen').value = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16) }
-  previewEvent();
+  if ($('evDlg').open && $('evBox').dataset.id) { const e = meetups.find(x => x.id === $('evBox').dataset.id); if (e) $('evBox').innerHTML = eventDetail(e) }
 }
 function draftEvent() { return { kind: $('tgKind').value, host: $('tgHost').value.trim(), title: $('tgTitle').value.trim(), place: $('tgPlace').value, floor: $('tgFloor').value.trim(), when: new Date($('tgWhen').value).getTime(), prep: [...$('tgPrep').querySelectorAll('input:checked')].map(i => i.value), note: $('tgNote').value.trim() } }
 function previewEvent() {
-  if (!$('tgPlace').value) return; const e = draftEvent(), { a, lines } = accessCard(e);
-  $('tgPreview').innerHTML = `<b>자동으로 채워질 접근성 카드</b> <span class="acc ${a}">${ACC_LABEL[a]}</span>${isBF(e) ? ' <span class="acc good">배리어프리 행사</span>' : ''}<ul style="margin:6px 0 0;padding-left:20px;font-size:14px">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>${a === 'none' && upperFloor(e.floor) ? '<p class="warn" style="margin:6px 0 0">휠체어 학생이 올 수 없는 층이에요. 1층이나 엘리베이터가 있는 건물로 바꾸면 배리어프리 행사가 될 수 있어요.</p>' : ''}`;
+  if (!$('tgPlace').value) return; const e = draftEvent(), { a, lines } = accessCard(e), bad = a === 'none' && upperFloor(e.floor);
+  $('tgPreview').innerHTML = `<div class="row"><b>접근성</b><span class="acc ${a}">${ACC_LABEL[a]}</span>${isBF(e) ? '<span class="acc good">배리어프리 행사</span>' : ''}</div>${bad ? '<p class="warn">휠체어로 갈 수 없는 층이에요</p>' : `<ul>${lines.slice(0, 3).map(l => `<li>${esc(l)}</li>`).join('')}</ul>`}`;
 }
 $('tgPlace').addEventListener('change', previewEvent); $('tgFloor').addEventListener('input', previewEvent); $('tgPrep').addEventListener('change', previewEvent);
 $('tgForm').onsubmit = e => {
   e.preventDefault(); if (!user) return openLogin();
   const ev = { id: uid('g'), ...draftEvent(), members: [], by: user.name, t: Date.now() };
-  meetups.unshift(ev); DB.save('meetups', meetups, 'new'); e.target.reset(); $('tgKind').innerHTML = ''; renderTogether();
+  meetups.unshift(ev); DB.save('meetups', meetups, 'new'); e.target.reset(); $('tgKind').innerHTML = ''; $('tgDlg').close(); renderTogether(); renderHome();
   toast(isBF(ev) ? '배리어프리 행사로 등록했어요' : '행사를 등록했어요'); say(`${ev.title}를 등록했어요.`);
 };
-$('v-together').addEventListener('click', e => {
+function eventClick(e) {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.tf) { tgFilt = b.dataset.tf; renderTogether() }
-  if (b.dataset.goHelp) { tab('match'); showSeg('mx', 'mx-', isHelper(user) ? 'find' : 'mine') }
-  if (b.dataset.tgNav) { tab('assist'); navTo(PL[b.dataset.tgNav]) }
+  if (b.dataset.ev) openEvent(b.dataset.ev);
+  if (b.dataset.act === 'newevent') openEventForm();
+  if (b.dataset.goHelp) { $('evDlg').close(); tab('match'); showSeg('mx', 'mx-', isHelper(user) ? 'find' : 'mine') }
+  if (b.dataset.tgNav) { $('evDlg').close(); tab('assist'); navTo(PL[b.dataset.tgNav]) }
   if (b.dataset.want) {
     if (!user) return openLogin();
-    const box = b.closest('.mc').querySelector('.wantbox');
-    box.innerHTML = `<form class="f card" data-wantf="${b.dataset.want}" style="box-shadow:none"><b>어떤 도움이 있으면 좋을까요?</b><div class="checks">${NEEDS.map(n => `<label><input type="checkbox" value="${n}" ${(user.needs || []).includes(n) ? 'checked' : ''}>${n}</label>`).join('')}</div><label>만날 곳과 하고 싶은 말<input type="text" name="note" placeholder="예: 정문에서 만나 같이 가요"></label><button class="btn sm">동행 요청 보내기</button></form>`;
+    b.closest('.evd').querySelector('.wantbox').innerHTML = `<form class="f want" data-wantf="${b.dataset.want}"><b>필요한 도움</b><div class="checks">${NEEDS.map(n => `<label><input type="checkbox" value="${n}" ${(user.needs || []).includes(n) ? 'checked' : ''}>${n}</label>`).join('')}</div><input type="text" name="note" placeholder="만날 곳 (예: 정문)" aria-label="만날 곳"><button class="btn">동행 요청 보내기</button></form>`;
+    b.hidden = true;
   }
-});
-$('v-together').addEventListener('submit', e => {
+}
+function eventSubmit(e) {
   const f = e.target.closest('[data-wantf]'); if (!f) return; e.preventDefault();
   const ev = meetups.find(x => x.id === f.dataset.wantf);
-  const m = { id: uid('m'), by: user.name, byType: user.type, cat: '행사 동행', eventId: ev.id, title: `${ev.title} 같이 가기`, place: ev.place, when: ev.when, dur: 120, needs: [...f.querySelectorAll('input:checked')].map(i => i.value), note: f.note.value.trim() || `${ev.host} 주최 ${ev.kind}에 같이 갈 학생을 찾아요.`, status: 'open', created: Date.now(), log: [] };
+  const m = { id: uid('m'), by: user.name, byType: user.type, cat: '행사 동행', eventId: ev.id, title: `${ev.title} 같이 가기`, place: ev.place, when: ev.when, dur: 120, needs: [...f.querySelectorAll('input:checked')].map(i => i.value), note: f.note.value.trim(), status: 'open', created: Date.now(), log: [] };
   matches.unshift(m); if (!ev.members.includes(user.name)) ev.members.push(user.name);
   DB.save('matches', matches, 'new'); DB.save('meetups', meetups); renderTogether(); renderMatch(); renderHome();
-  toast('동행 요청을 보냈어요. 도와줄 학생이 수락하면 알려 드려요'); say('동행 요청을 보냈어요. 도와줄 학생이 수락하면 알려 드릴게요.');
-});
+  toast('동행 요청을 보냈어요'); say('동행 요청을 보냈어요. 수락하면 알려 드릴게요.');
+}
+for (const id of ['v-together', 'evDlg']) { $(id).addEventListener('click', eventClick); $(id).addEventListener('submit', eventSubmit) }
 
 /* ================= 매칭 ================= */
 const when = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}(${DAYS[d.getDay()]}) ${d.toTimeString().slice(0, 5)}` };
@@ -627,48 +659,47 @@ function matchCard(m, opts = {}) {
   const fit = isHelper(user) && m.status === 'open' ? score(meHelper() || helpers[0], m) : null;
   let act = '';
   if (isHelper(user)) {
-    if (m.status === 'open') act = `<button class="btn y sm" data-apply="${m.id}">동행 신청하기</button>`;
-  } else if (m.by === user?.name && m.status === 'open') act = `<button class="btn alt sm" data-rec="${m.id}">AI 추천 도우미 보기</button>`;
+    if (m.status === 'open') act = `<button class="btn sm" data-apply="${m.id}">도와줄게요</button>`;
+  } else if (m.by === user?.name && m.status === 'open') act = `<button class="btn alt sm" data-rec="${m.id}">추천 보기</button>`;
   if (mine) {
     if (m.status === 'matched') act += `<button class="btn sm" data-adv="${m.id}" data-to="schedule">일정 확정</button>`;
     if (m.status === 'schedule') act += `<button class="btn sm" data-adv="${m.id}" data-to="progress">만나서 활동 시작</button>`;
     if (m.status === 'progress') act += `<button class="btn sm" data-adv="${m.id}" data-to="ended">활동 종료</button>`;
-    if (m.status === 'ended') act += m.by === user?.name ? `<button class="btn y sm" data-adv="${m.id}" data-to="done">도움받았어요, 확인</button>` : `<span class="note">${esc(m.by)}님의 확인을 기다려요</span>`;
-    if (m.status === 'done') act += m.cert ? `<button class="btn alt sm" data-cert="${m.id}">활동확인서 보기</button>` : `<span class="note">센터 승인을 기다려요. 승인되면 봉사시간과 마일리지 실적으로 기록돼요</span>`;
-    if (m.helper && !['done', 'ended'].includes(m.status)) act += `<a class="btn alt sm" href="#" data-chatm="${m.id}">오픈채팅으로 조율</a>`;
+    if (m.status === 'ended') act += m.by === user?.name ? `<button class="btn y sm" data-adv="${m.id}" data-to="done">도움받았어요, 확인</button>` : `<span class="note">${esc(m.by)}님 확인 대기</span>`;
+    if (m.status === 'done') act += m.cert ? `<button class="btn alt sm" data-cert="${m.id}">활동확인서 보기</button>` : `<span class="note">센터 승인 대기</span>`;
+    if (m.helper && !['done', 'ended'].includes(m.status)) act += ``;
   }
   return `<article class="mc ${mine ? 'mine' : ''}"><div class="top"><span class="cat">${esc(m.cat)}</span><span class="note">${esc(PLACE_NAME[m.place])}${m.to ? ' → ' + esc(PLACE_NAME[m.to]) : ''} · ${when(m.when)} · ${m.dur}분</span>${fit ? `<span class="tags"><span class="y">나와 적합도 ${fit.score}점</span></span>` : ''}</div>
   <h3>${esc(m.title)}</h3><div>${esc(m.note)}</div>
-  <div class="tags">${m.sample ? '<span class="y">예시</span>' : ''}<span>요청 ${esc(m.by)}</span>${m.needs.map(n => `<span>${esc(n)}</span>`).join('')}<span class="ok">도운 학생 봉사시간·마일리지 실적</span><span>${ago(m.created)}</span></div>
+  <div class="tags">${m.sample ? '<span class="y">예시</span>' : ''}<span>요청 ${esc(m.by)}</span>${m.needs.map(n => `<span>${esc(n)}</span>`).join('')}<span class="ok">봉사시간 인정</span><span>${ago(m.created)}</span></div>
   ${opts.flow || mine ? flowHTML(m.status) : ''}${m.start ? `<div class="note">시작 ${new Date(m.start.t).toTimeString().slice(0, 5)}${m.start.d != null ? ` · 약속 장소에서 ${m.start.d}m` : ''}${m.end ? ` · 종료 ${new Date(m.end.t).toTimeString().slice(0, 5)} · 기록 ${m.hours}시간` : ''}</div>` : ''}${h ? `<div class="meta">동행: <b>${esc(h.name)}</b> (${esc(h.dept)}) ${trust(h)}</div>` : ''}
   <div class="row">${act}</div><div class="recbox"></div></article>`;
 }
 function renderMatch() {
-  $('matchLead').textContent = isHelper(user) ? '이동 동행, 대필, 자료 읽기 같은 도움 요청을 수락하세요. 활동을 마치고 양쪽이 확인한 뒤 센터가 승인하면 봉사시간과 드림패스 마일리지 실적으로 기록돼요.' : '이동, 대필, 자료 읽기처럼 필요한 도움을 요청해요. 학교 이메일 인증을 마친 학생만 수락할 수 있어요. 학교 행사에 같이 가고 싶으면 함께 탭의 행사에서 "가고 싶어요"를 누르세요.';
-  $('mxNew').textContent = isHelper(user) ? '제공 가능 시간 등록' : '도움 요청 쓰기';
+  $('mxNew').textContent = isHelper(user) ? '내 도움 설정' : '도움 요청'; $('mDlgH').textContent = $('mxNew').textContent;
   const cats = ['전체', ...CATS_M.filter(c => matches.some(m => m.cat === c && m.status === 'open'))];
   $('mFilter').innerHTML = cats.map(c => `<button class="chip" data-mf="${c}" aria-pressed="${c === mFilt}">${c}</button>`).join('');
   let open = matches.filter(m => m.status === 'open' && (mFilt === '전체' || m.cat === mFilt));
   if (isHelper(user)) { const me = meHelper() || helpers[0]; open = open.sort((a, b) => score(me, b).score - score(me, a).score) } else open.sort((a, b) => a.when - b.when);
-  $('mList').innerHTML = open.map(m => matchCard(m)).join('') || '<div class="empty">지금 열린 요청이 없어요</div>';
+  $('mList').innerHTML = open.map(m => matchCard(m)).join('') || emptyHTML('heart', '열린 요청이 없어요', isHelper(user) ? '' : '<button class="btn sm" data-act="newhelp">도움 요청</button>');
   const mine = matches.filter(m => m.by === user?.name || (user?.hid && m.helper === user.hid)).sort((a, b) => b.created - a.created);
-  $('mMine').innerHTML = mine.map(m => matchCard(m, { flow: true })).join('') || '<div class="empty">아직 매칭이 없어요</div>';
+  $('mMine').innerHTML = mine.map(m => matchCard(m, { flow: true })).join('') || emptyHTML('heart', '진행 중인 도움이 없어요');
   if (isHelper(user)) {
-    $('mForm').innerHTML = `<p>요일과 시간, 가능한 도움을 등록하면 맞는 요청이 생길 때 알려 드려요.</p><fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:6px">제공 가능한 도움</legend><div class="checks">${SKILLS.map(s => `<label><input type="checkbox" value="${s}" ${(meHelper()?.skills || []).includes(s) ? 'checked' : ''}>${s}</label>`).join('')}</div></fieldset><label>주로 있는 건물<select id="hNear">${placeOptions(meHelper()?.near || 'newEng')}</select></label><label>가능한 시간<input type="text" id="hTime" value="${esc(meHelper()?.time || '월·수 13:00~15:00, 금 오후')}"></label><button class="btn y">등록하기</button>`;
+    $('mForm').innerHTML = `<fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:15px;margin-bottom:6px">제공 가능한 도움</legend><div class="checks">${SKILLS.map(s => `<label><input type="checkbox" value="${s}" ${(meHelper()?.skills || []).includes(s) ? 'checked' : ''}>${s}</label>`).join('')}</div></fieldset><label>주로 있는 건물<select id="hNear">${placeOptions(meHelper()?.near || 'newEng')}</select></label><label>가능한 시간<input type="text" id="hTime" value="${esc(meHelper()?.time || '월·수 13:00~15:00, 금 오후')}"></label><button class="btn y">등록하기</button>`;
   }
 }
 const fillForm = () => { if (isHelper(user)) return; $('mCat').innerHTML = CATS_M.map(c => `<option>${c}</option>`).join(''); $('mPlace').innerHTML = placeOptions('lib'); $('mNeeds').innerHTML = NEEDS.map(n => `<label><input type="checkbox" value="${n}" ${(user?.needs || []).includes(n) ? 'checked' : ''}>${n}</label>`).join(''); const d = new Date(Date.now() + 864e5); d.setHours(13, 0, 0, 0); $('mWhen').value = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16) };
 $('mForm').onsubmit = async e => {
   e.preventDefault();
-  if (isHelper(user)) { const h = meHelper(); if (h) { h.skills = [...$('mForm').querySelectorAll('input:checked')].map(i => i.value); h.near = $('hNear').value; h.time = $('hTime').value; DB.save('helpers', helpers) } toast('제공 가능 정보를 등록했어요'); showSeg('mx', 'mx-', 'find'); renderMatch(); return }
+  if (isHelper(user)) { const h = meHelper(); if (h) { h.skills = [...$('mForm').querySelectorAll('input:checked')].map(i => i.value); h.near = $('hNear').value; h.time = $('hTime').value; DB.save('helpers', helpers) } toast('저장했어요'); $('mDlg').close(); renderMatch(); return }
   const m = { id: uid('m'), by: user.name, byType: user.type, cat: $('mCat').value, title: $('mTitle').value.trim(), place: $('mPlace').value, when: new Date($('mWhen').value).getTime(), dur: +$('mDur').value || 60, needs: [...$('mNeeds').querySelectorAll('input:checked')].map(i => i.value), note: $('mNote').value.trim(), status: 'open', created: Date.now(), log: [] };
   matches.unshift(m); DB.save('matches', matches, 'new');
-  $('mRec').innerHTML = `<h2 style="margin-top:18px">요청을 올렸어요</h2>${matchCard(m)}`;
-  showRec(m, $('mRec').querySelector('.recbox')); renderMatch(); toast('도움 요청을 올렸어요. 센터 매칭 관리에도 보여요');
+  $('mForm').hidden = true; $('mDlgH').textContent = '요청을 올렸어요'; $('mRec').innerHTML = `<div class="recbox"></div><button class="btn alt" data-close style="width:100%;margin-top:12px">나중에 고르기</button>`;
+  showRec(m, $('mRec').querySelector('.recbox')); renderMatch(); renderHome(); toast('도움 요청을 올렸어요');
 };
 async function showRec(m, box) {
   const top = recommend(m).slice(0, 3);
-  box.innerHTML = '<p class="note">AI가 도우미를 고르는 중…</p>';
+  box.innerHTML = '<p class="note">추천을 찾는 중…</p>';
   const ctx = top.map(t => `${t.h.id}: ${t.h.name}, ${t.h.dept}, 역량 ${t.h.skills.join('/')}, 매너 ${t.h.manner}, 완료율 ${Math.round(t.h.rate * 100)}%, 활동 ${t.h.done}회, 요청 장소까지 약 ${t.d}m, 점수 ${t.score}`).join('\n');
   const { out } = await run({
     input: '동행 요청: ' + m.title, context: [{ t: '추천 점수 계산', d: '필요한 도움 충족 40 + 매너 25 + 완료율 20 + 거리 10 + 학교 인증 5' }, { t: '후보 상위 3명', pre: ctx }],
@@ -677,7 +708,7 @@ async function showRec(m, box) {
     demo: () => ({ picks: top.map(t => ({ id: t.h.id, why: `${t.h.skills.filter(s => m.needs.some(n => (NEED2SKILL[n] || n) === s)).join(', ') || '여러 활동'} 경험이 있고, 완료율 ${Math.round(t.h.rate * 100)}%, 요청 장소에서 약 ${t.d}m 거리에 있어요.` })), tip: '시간과 만날 장소를 구체적으로 적으면 수락이 빨라요.' })
   });
   const why = Object.fromEntries((out.picks || []).map(p => [p.id, p.why]));
-  box.innerHTML = `<h3 style="margin-top:6px">AI 추천 도우미</h3><div class="rec">${top.map(t => `<div class="h"><span class="av2">${esc(t.h.name[0])}</span><div><b>${esc(t.h.name)}</b> <span class="note">${esc(t.h.dept)}</span><div style="font-size:14px">${esc(why[t.h.id] || '')}</div><div style="margin-top:4px">${trust(t.h)}</div></div><div style="text-align:center"><div class="sc">${t.score}</div><button class="btn y sm" data-pick="${m.id}" data-h="${t.h.id}">요청 보내기</button></div></div>`).join('')}</div>${out.tip ? `<p class="note" style="margin-top:6px">${esc(out.tip)}</p>` : ''}`;
+  box.innerHTML = `<h3>추천</h3><div class="rec">${top.map(t => `<div class="h"><span class="av2">${esc(t.h.name[0])}</span><div><b>${esc(t.h.name)}</b> <span class="note">${esc(t.h.dept)}</span><div style="font-size:14px">${esc(why[t.h.id] || '')}</div><div style="margin-top:4px">${trust(t.h)}</div></div><div style="text-align:center"><div class="sc">${t.score}</div><button class="btn sm" data-pick="${m.id}" data-h="${t.h.id}">요청</button></div></div>`).join('')}</div>${top.length ? '' : '<p class="note">아직 도와줄 학생이 없어요. 요청은 목록에 올라가 있어요.</p>'}`;
 }
 /* 시작·종료 때 시간과 위치를 남긴다. 인정 시간은 실제 활동 시간을 30분 단위로 올림하고, 봉사시간 반영은 센터 승인 때 한다 */
 function stamp() { const ll = (NAV.on && POS) || GPS || null; return { t: Date.now(), ll } }
@@ -692,6 +723,7 @@ $('v-match').addEventListener('click', e => {
   const b = e.target.closest('button,a'); if (!b) return;
   const m = matches.find(x => x.id === (b.dataset.apply || b.dataset.rec || b.dataset.adv || b.dataset.cert || b.dataset.pick || b.dataset.chatm));
   if (b.dataset.mf) { mFilt = b.dataset.mf; renderMatch() }
+  if (b.dataset.act === 'newhelp') return openHelpForm();
   if (b.dataset.apply) { if (!user?.hid) return toast('도움을 주는 학생으로 로그인해 주세요', 'err'); advance(m, 'matched', user.hid); toast(`${m.by}님과 매칭됐어요. 내 매칭에서 일정을 정해요`); say('매칭됐어요. 내 매칭에서 일정을 정해 주세요.'); renderMatch(); renderHome() }
   if (b.dataset.rec) showRec(m, b.closest('.mc').querySelector('.recbox'));
   if (b.dataset.pick) { advance(m, 'matched', b.dataset.h); toast(`${helpers.find(h => h.id === b.dataset.h).name}님에게 요청을 보냈고 매칭됐어요`); renderMatch(); $('mRec').innerHTML = ''; showSeg('mx', 'mx-', 'mine') }
@@ -699,6 +731,9 @@ $('v-match').addEventListener('click', e => {
   if (b.dataset.cert) showCert(m);
   if (b.dataset.chatm) { e.preventDefault(); toast('채팅 연결은 준비 중이에요. 지금은 만날 장소와 시간을 요청 글에 적어 주세요') }
 });
+function openHelpForm() { if (!user) return openLogin(); tab('match'); $('mForm').hidden = false; $('mRec').innerHTML = ''; renderMatch(); sheet('mDlg') }
+$('mNewBtn').onclick = openHelpForm;
+$('mDlg').addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (!b) return; const m = matches.find(x => x.id === b.dataset.pick); advance(m, 'matched', b.dataset.h); toast('도움을 요청했어요'); $('mDlg').close(); renderMatch(); renderHome(); showSeg('mx', 'mx-', 'mine') });
 function showCert(m) { $('certBox').innerHTML = certHTML(m, helpers.find(h => h.id === m.helper)); $('certDlg').showModal() }
 $('certPrint').onclick = () => print();
 
@@ -729,7 +764,7 @@ $('supChat').addEventListener('submit', async e => {
       email_body: `${fd.prof || '교수님'}께,\n\n안녕하세요. ${fd.course.split(' (')[0]} 수업을 듣는 ${user?.name || ''}입니다. 장애학생지원센터를 통해 ${type}을(를) 요청드리고자 연락드립니다.\n${fd.detail || ''}\n이 요청은 센터 담당자의 확인을 거쳐 발송되며, 필요하시면 센터에서 관련 안내를 드릴 예정입니다. 바쁘신 중에 살펴봐 주셔서 감사합니다.\n\n${user?.name || ''} 드림`
     })
   });
-  f.outerHTML = `<div class="draft" data-type="${esc(type)}" data-course="${esc(fd.course)}" data-prof="${esc(fd.prof)}" data-detail="${esc(fd.detail)}"><label>신청서 초안<textarea class="d-form">${esc(out.form)}</textarea></label><label style="margin-top:8px">교수님께 보낼 이메일 제목<input type="text" class="d-subj" value="${esc(out.email_subject)}"></label><label>이메일 본문<textarea class="d-body">${esc(out.email_body)}</textarea></label><p class="note">고칠 부분을 직접 고친 뒤 제출하세요. 센터 담당자가 검토하고 교수님께 발송해요.</p><button class="btn y sm" data-submit>센터에 제출</button></div>`;
+  f.outerHTML = `<div class="draft" data-type="${esc(type)}" data-course="${esc(fd.course)}" data-prof="${esc(fd.prof)}" data-detail="${esc(fd.detail)}"><label>신청서 초안<textarea class="d-form">${esc(out.form)}</textarea></label><label style="margin-top:8px">교수님께 보낼 이메일 제목<input type="text" class="d-subj" value="${esc(out.email_subject)}"></label><label>이메일 본문<textarea class="d-body">${esc(out.email_body)}</textarea></label><button class="btn y sm" data-submit>센터에 제출</button></div>`;
   say('신청서와 이메일 초안을 만들었어요. 확인하고 제출해 주세요.');
 });
 $('supChat').addEventListener('click', e => {
@@ -744,7 +779,7 @@ $('supChat').addEventListener('click', e => {
 $('qa').onclick = e => { const b = e.target.closest('[data-apply-type]'); if (b) applyForm(b.dataset.applyType) };
 function renderSup() {
   const mine = supports.filter(s => s.student === user?.name);
-  $('supMine').innerHTML = mine.map(s => `<div class="mc"><div class="top"><span class="cat">${esc(s.type)}</span><span class="status ${esc(s.status.split(' ')[0])}">${esc(s.status)}</span><span class="note">${ago(s.t)}</span></div><b>${esc(s.course)}</b><div>${esc(s.detail)}</div>${s.reply ? `<div class="card" style="margin-top:6px"><b>센터 답변</b><div>${esc(s.reply)}</div></div>` : ''}</div>`).join('') || '<div class="empty">아직 신청이 없어요. 위에서 필요한 지원을 골라 시작해 보세요</div>';
+  $('supMine').innerHTML = mine.map(s => `<div class="mc"><div class="top"><span class="cat">${esc(s.type)}</span><span class="status ${esc(s.status.split(' ')[0])}">${esc(s.status)}</span><span class="note">${ago(s.t)}</span></div><b>${esc(s.course)}</b><div>${esc(s.detail)}</div>${s.reply ? `<div class="card" style="margin-top:6px"><b>센터 답변</b><div>${esc(s.reply)}</div></div>` : ''}</div>`).join('') || emptyHTML('doc', '신청 내역이 없어요');
 }
 
 /* ================= 프로필 ================= */
@@ -754,13 +789,13 @@ function renderProfile() {
   const done = mineM.filter(m => m.status === 'done'), ok = done.filter(m => m.approved || m.cert), wait = mineM.filter(m => m.status === 'done' && !(m.approved || m.cert)).length + mineM.filter(m => m.status === 'ended').length;
   const hrs = ok.reduce((a, m) => a + (m.hours || 0), 0), myMeet = meetups.filter(m => m.members.includes(user.name));
   $('pfBox').innerHTML = `<div class="pf"><div class="av">${esc(user.name[0])}</div><div><h2 style="margin:0">${esc(user.name)}</h2><div class="note">${esc(user.email)} · ${isHelper(user) ? '도움을 주는 학생' : '도움이 필요한 학생'} · ${prof().label}</div><div style="margin-top:6px"><span class="badge">✓ 학교 이메일 인증</span>${h ? ` <span class="badge" style="border-color:var(--ink);color:var(--ink)">매너 ${h.manner.toFixed(1)}</span>` : ''}</div></div></div>
-  ${isHelper(user) ? `<div class="mile"><div><b>${hrs}</b><span>센터 승인 봉사시간</span></div><div><b>${ok.length}</b><span>드림패스 등록 대상 활동</span></div><div><b>${wait}</b><span>확인·승인 대기</span></div></div>
-  <p class="note">승인된 활동은 장애학생지원센터가 드림패스 마일리지(비교과)와 봉사시간으로 등록해요. 마일리지 점수는 학교 기준에 따라 드림패스에서 확인하세요.</p>` : `<div class="kpi"><div><b>${done.length}</b><span>받은 도움</span></div><div><b>${myMeet.length}</b><span>함께 간 행사</span></div><div><b>${supports.filter(s => s.student === user.name).length}</b><span>편의지원 신청</span></div></div>`}
+  ${isHelper(user) ? `<div class="mile"><div><b>${hrs}</b><span>봉사시간</span></div><div><b>${ok.length}</b><span>마일리지 대상 활동</span></div><div><b>${wait}</b><span>승인 대기</span></div></div>
+` : `<div class="kpi"><div><b>${done.length}</b><span>받은 도움</span></div><div><b>${myMeet.length}</b><span>함께 간 행사</span></div><div><b>${supports.filter(s => s.student === user.name).length}</b><span>편의지원 신청</span></div></div>`}
   <div class="grid2"><div class="card"><h3>${isHelper(user) ? '제공 가능한 역량' : '필요한 도움 (접근성 프로필)'}</h3><div class="checks" id="pfNeeds">${(isHelper(user) ? SKILLS : NEEDS).map(n => `<label><input type="checkbox" value="${n}" ${(isHelper(user) ? (h?.skills || user.skills) : user.needs || []).includes(n) ? 'checked' : ''}>${n}</label>`).join('')}</div>
   ${isHelper(user) ? '' : `<label style="margin-top:10px">SOS 보호자 연락처<input type="text" id="pfGuard" value="${esc(user.guardian || '')}" placeholder="예: 010-0000-0000"></label>`}
   <button class="btn sm" id="pfSave" style="margin-top:10px">저장</button></div>
   <div class="card"><h3>${isHelper(user) ? '도운 활동과 확인서' : '받은 도움'}</h3>${done.map(m => `<div style="display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0"><div style="flex:1"><b>${esc(m.title)}</b><div class="note">${fmtDate(m.when)} · ${m.hours || 0}시간</div></div>${m.cert ? `<button class="btn alt sm" data-cert="${m.id}">확인서</button>` : '<span class="note">센터 승인 대기</span>'}</div>`).join('') || '<p class="note">아직 마친 활동이 없어요</p>'}<h3 style="margin-top:14px">가고 싶다고 한 행사</h3>${myMeet.map(m => `<div class="note" style="padding:4px 0">${esc(m.kind)} · ${esc(m.title)} · ${when(m.when)}</div>`).join('') || '<p class="note">아직 없어요</p>'}</div></div>
-  <div class="card" style="margin-top:12px"><h3>내 시간표 <span class="note">"다음 수업 강의실 어디야?"에 쓰여요. 이 기기에만 저장돼요</span></h3>
+  <div class="card" style="margin-top:12px"><h3>시간표</h3>
   <div id="ttList">${TT.map((c, i) => `<div style="display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0"><b style="min-width:92px">${esc(c.d || '매일')} ${esc(c.t)}</b><span style="flex:1">${esc(c.c)} · ${esc(c.room)}</span><button class="btn alt sm" data-tt-del="${i}" aria-label="${esc(c.c)} 삭제">삭제</button></div>`).join('') || '<p class="note">등록한 수업이 없어요</p>'}</div>
   <form class="f" id="ttForm" style="margin-top:10px"><div class="grid3"><label>요일<select name="d"><option>월</option><option>화</option><option>수</option><option>목</option><option>금</option><option>토</option></select></label><label>시작<input type="text" name="t" placeholder="09:00" pattern="[0-2]?[0-9]:[0-5][0-9]" required></label><label>끝<input type="text" name="e" placeholder="10:15" pattern="[0-2]?[0-9]:[0-5][0-9]" required></label></div>
   <div class="grid3"><label>과목<input type="text" name="c" required></label><label>건물<select name="p">${placeOptions('newEng')}</select></label><label>호실<input type="text" name="room" placeholder="예: 3173호"></label></div><button class="btn sm">수업 추가</button></form></div>
@@ -818,11 +853,12 @@ onBus(ev => {
 });
 function renderAll() { syncHeader(); renderHome(); renderTogether(); renderReps(); fillForm(); renderMatch(); renderSup(); renderProfile(); map.reports = reports; map.sos = sos; map.blocks = blocks(); map.draw() }
 
+if (/[?&]debug/.test(location.search)) $('aiPanel').hidden = false;
 renderAll();
 const h0 = location.hash.slice(1); tab(VIEWS.includes(h0) ? h0 : 'home');
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (VIEWS.includes(h) && !$('v-' + h).classList.contains('on')) tab(h) });
 if (!user) openLogin();
-addMsg('chat', 'a', `<div>베프예요. 가고 싶은 곳, 지원 제도, 제보를 말로 물어보세요. 고장 난 엘리베이터와 공사 구간은 피해서 경로를 계산하고, 걸어가는 동안 위치를 따라가며 안내해요.</div><div class="meta">스페이스 바: 마이크 · N: 다음 안내 · R: 다시 듣기 · "여기 어디야", "다음", "그만"</div>`);
+
 AI.init().then(syncHeader);
 initMap().then(() => { if (ROUTE) map.draw(); autoGPS(); renderTogether() });
 loadFac();
