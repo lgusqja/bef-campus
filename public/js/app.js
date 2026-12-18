@@ -959,11 +959,31 @@ function eventDetail(e) {
 function openEvent(id) { const e = meetups.find(x => x.id === id); if (!e) return; $('evBox').innerHTML = eventDetail(e); $('evBox').dataset.id = id; sheet('evDlg') }
 function openEventForm() { if (!user) return openLogin(); previewEvent(); sheet('tgDlg') }
 $('tgNew').onclick = openEventForm;
+/* 달력: 날짜에 점으로 표시하고, 날짜를 누르면 그날 일정만 아래에 보인다 */
+let tgMonth = null, tgDay = null;
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function calendarHTML(list) {
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  tgMonth ??= new Date(t.getFullYear(), t.getMonth(), 1); tgDay ??= ymd(t);
+  const y = tgMonth.getFullYear(), mo = tgMonth.getMonth(), first = tgMonth.getDay(), days = new Date(y, mo + 1, 0).getDate();
+  const evOn = k => list.filter(e => ymd(new Date(e.when)) === k), acOn = k => tgFilt === '전체' ? ACAD.items.filter(a => a.s === k || a.e === k) : [];   /* 긴 기간은 시작일과 마감일에만 표시 */
+  let cells = '<span></span>'.repeat(first);
+  for (let d = 1; d <= days; d++) {
+    const k = ymd(new Date(y, mo, d)), ne = evOn(k).length, na = acOn(k).length;
+    cells += `<button class="cday${k === ymd(t) ? ' today' : ''}" data-day="${k}" aria-pressed="${k === tgDay}" aria-label="${mo + 1}월 ${d}일${ne ? `, 행사 ${ne}개` : ''}${na ? `, 학사일정 ${na}개` : ''}"><b>${d}</b><span class="dots">${ne ? '<i class="e"></i>' : ''}${na ? '<i></i>' : ''}</span></button>`;
+  }
+  const sel = acadDay(tgDay), evs = evOn(tgDay).sort((a, b) => a.when - b.when), acs = acOn(tgDay), md = x => { const v = acadDay(x); return `${v.getMonth() + 1}.${v.getDate()}` };
+  return `<div class="cal"><div class="calhead"><button class="calnav prev" data-cal="-1" aria-label="이전 달">${IC.chev}</button><b>${y}년 ${mo + 1}월</b><button class="calnav" data-cal="1" aria-label="다음 달">${IC.chev}</button></div>
+  <div class="calgrid" aria-hidden="true">${[...DAYS].map(d => `<span class="dow">${d}</span>`).join('')}</div><div class="calgrid">${cells}</div>
+  <div class="callegend"><span><i class="e"></i>행사</span><span><i></i>학사일정</span>${ACAD.url ? `<a class="link" href="${esc(ACAD.url)}" target="_blank" rel="noopener">학사일정 출처</a>` : ''}</div></div>
+  <div class="sechead"><h2>${sel.getMonth() + 1}월 ${sel.getDate()}일 (${DAYS[sel.getDay()]})</h2></div>
+  ${evs.map(eventRow).join('')}${acs.map(a => `<div class="crow"><b>${esc(a.t)}</b><small>${a.s === a.e ? md(a.s) : `${md(a.s)} ~ ${md(a.e)} · ${a.s === tgDay ? '시작' : '마감'}`}${a.o ? ' · ' + esc(a.o) : ''}</small></div>`).join('')}${evs.length || acs.length ? '' : '<p class="note calnone">이 날은 일정이 없어요</p>'}`;
+}
 function renderTogether() {
   $('tgFilter').innerHTML = ['전체', ...KINDS].map(k => `<button class="chip" data-tf="${k}" aria-pressed="${k === tgFilt}">${k}</button>`).join('');
-  const now = Date.now(), list = meetups.filter(m => m.when > now - 3600e3 && (tgFilt === '전체' || m.kind === tgFilt)).sort((a, b) => a.when - b.when);
-  renderAcad('tgAcad', 'tgAcadH', 10); if (ACAD.url) { $('tgAcadSrc').href = ACAD.url; $('tgAcadSrc').textContent = `출처 ${ACAD.source} · ${ACAD.fetched.replace(/-/g, '.')} 기준` }
-  $('tgList').innerHTML = list.map(eventRow).join('') || emptyHTML('cal', '등록된 행사가 없어요', '<button class="btn sm" data-act="newevent">행사 등록</button>');
+  const list = meetups.filter(m => tgFilt === '전체' || m.kind === tgFilt);
+  $('tgAcad').innerHTML = ''; $('tgAcadH').hidden = true; if (ACAD.url) { $('tgAcadSrc').href = ACAD.url; $('tgAcadSrc').textContent = `출처 ${ACAD.source} · ${ACAD.fetched.replace(/-/g, '.')} 기준` }
+  $('tgList').innerHTML = calendarHTML(list);
   if (!$('tgKind').options.length) { $('tgKind').innerHTML = KINDS.map(k => `<option>${k}</option>`).join(''); $('tgPlace').innerHTML = placeOptions('student'); $('tgPrep').innerHTML = PREP.map(p => `<label><input type="checkbox" value="${p}">${p}</label>`).join(''); const d = new Date(Date.now() + 3 * 864e5); d.setHours(18, 0, 0, 0); $('tgWhen').value = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16) }
   if ($('evDlg').open && $('evBox').dataset.id) { const e = meetups.find(x => x.id === $('evBox').dataset.id); if (e) $('evBox').innerHTML = eventDetail(e) }
 }
@@ -983,6 +1003,8 @@ function eventClick(e) {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.tf) { tgFilt = b.dataset.tf; renderTogether() }
   if (b.dataset.ev) openEvent(b.dataset.ev);
+  if (b.dataset.day) { tgDay = b.dataset.day; renderTogether(); $('tgList').querySelector('.cday[aria-pressed=true]')?.focus() }
+  if (b.dataset.cal) { const t = new Date(); tgMonth = new Date(tgMonth.getFullYear(), tgMonth.getMonth() + +b.dataset.cal, 1); tgDay = ymd(tgMonth.getFullYear() === t.getFullYear() && tgMonth.getMonth() === t.getMonth() ? t : tgMonth); renderTogether(); $('tgList').querySelector(`.calnav[data-cal="${b.dataset.cal}"]`)?.focus() }
   if (b.dataset.act === 'newevent') openEventForm();
   if (b.dataset.goHelp) { $('evDlg').close(); tab('match'); showSeg('mx', 'mx-', isHelper(user) ? 'find' : 'mine') }
   if (b.dataset.tgNav) { $('evDlg').close(); tab('assist'); navTo(PL[b.dataset.tgNav]) }
@@ -1026,18 +1048,21 @@ function matchCard(m, opts = {}) {
     if (m.helper && !['done', 'ended'].includes(m.status)) act += ``;
   }
   if(m.sample) act='';
-  return `<article class="mc ${mine ? 'mine' : ''}"><div class="top"><span class="cat">${esc(m.cat)}</span><span class="note">${esc(PLACE_NAME[m.place])}${m.to ? ' → ' + esc(PLACE_NAME[m.to]) : ''} · ${when(m.when)} · ${m.dur}분</span>${fit ? `<span class="tags"><span class="y">나와 적합도 ${fit.score}점</span></span>` : ''}</div>
-  <h3>${esc(m.title)}</h3><div>${esc(m.note)}</div>
-  <div class="tags">${m.sample ? '<span class="y">예시</span>' : ''}<span>요청 ${esc(m.by)}</span>${m.needs.map(n => `<span>${esc(n)}</span>`).join('')}${m.sample?'':'<span class="ok">봉사시간 인정</span>'}<span>${ago(m.created)}</span></div>
-  ${opts.flow || mine ? flowHTML(m.status) : ''}${m.start ? `<div class="note">시작 ${new Date(m.start.t).toTimeString().slice(0, 5)}${m.start.d != null ? ` · 약속 장소에서 ${m.start.d}m` : ''}${m.end ? ` · 종료 ${new Date(m.end.t).toTimeString().slice(0, 5)} · 기록 ${m.hours}시간` : ''}</div>` : ''}${h ? `<div class="meta">동행: <b>${esc(h.name)}</b> (${esc(h.dept)}) ${trust(h)}</div>` : ''}
-  <div class="row">${act}</div><div class="recbox"></div></article>`;
+  /* 게시판 상세: 색 칩 없이 항목 이름과 값만 */
+  const rows = [['분류', esc(m.cat) + (m.sample ? ' (예시)' : '')], ['일시', `${when(m.when)} · ${m.dur}분`], ['장소', esc(PLACE_NAME[m.place]) + (m.to ? ' → ' + esc(PLACE_NAME[m.to]) : '')], ['요청', esc(m.by)]];
+  if (m.needs.length) rows.push(['필요한 도움', m.needs.map(esc).join(', ')]);
+  if (h) rows.push(['도우미', `${esc(h.name)} (${esc(h.dept)})`]);
+  if (m.end) rows.push(['기록', `${m.hours}시간`]);
+  if (fit) rows.push(['적합도', `${fit.score}점`]);
+  return `<article class="mc ${mine ? 'mine' : ''}"><dl class="bd">${rows.map(r => `<div><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`).join('')}</dl>${m.note ? `<p class="bnote">${esc(m.note)}</p>` : ''}
+  ${opts.flow ? flowHTML(m.status) : ''}<div class="row">${act}</div><div class="recbox"></div></article>`;
 }
 /* 게시판처럼 제목과 상태만 보이고, 누르면 세부 내용(matchCard)이 펼쳐진다 */
 const mOpen = new Set();
 const M_STATE = m => m.status === 'open' ? ['대기중', '검토'] : m.status === 'done' ? ['처리 완료', '승인'] : ['진행 중', ''];
 function matchRow(m, opts) {
   const [lab, cls] = M_STATE(m), mine = !m.sample && (m.by === user?.name || (m.helper && m.helper === user?.hid));
-  return `<details class="brd${mine ? ' mine' : ''}" data-mid="${m.id}"${mOpen.has(m.id) ? ' open' : ''}><summary><span class="status ${cls}">${lab}</span><b>${esc(m.title)}</b>${IC.chev}</summary>${matchCard(m, opts)}</details>`;
+  return `<details class="brd${mine ? ' mine' : ''}" data-mid="${m.id}"${mOpen.has(m.id) ? ' open' : ''}><summary><span class="status ${cls}">${lab}</span><b>${esc(m.title)}</b><small>${new Date(m.when).getMonth() + 1}/${new Date(m.when).getDate()}</small>${IC.chev}</summary>${matchCard(m, opts)}</details>`;
 }
 $('v-match').addEventListener('toggle', e => { const d = e.target.closest?.('details.brd'); if (d) mOpen[d.open ? 'add' : 'delete'](d.dataset.mid) }, true);
 function renderMatch() {
