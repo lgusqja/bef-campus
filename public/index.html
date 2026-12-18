@@ -19,7 +19,7 @@
 <body>
 <a class="sr" href="#main">본문으로 건너뛰기</a>
 <header class="top"><div class="hin">
-  <a class="logo" href="#assist"><span class="mk" aria-hidden="true">BF</span><span>베프캠퍼스<small>Barrier-Free Friend Campus</small></span></a>
+  <a class="logo" href="#home"><span class="mk" aria-hidden="true">BF</span><span>베프캠퍼스<small>Barrier-Free Friend Campus</small></span></a>
   <div class="sp"></div>
   <label class="sr" for="prof">이동 프로필</label>
   <select class="pill" id="prof" title="이동 프로필: 경로와 안내 방식이 바뀌어요"></select>
@@ -31,7 +31,8 @@
 </div></header>
 
 <nav class="tabs"><div class="hin" role="tablist" aria-label="메뉴">
-  <button role="tab" data-v="assist" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>음성 비서<kbd>1</kbd></button>
+  <button role="tab" data-v="home" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>홈</button>
+  <button role="tab" data-v="assist" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>음성 비서<kbd>1</kbd></button>
   <button role="tab" data-v="eye" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>카메라 눈<kbd>2</kbd></button>
   <button role="tab" data-v="report" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/></svg>배리어 제보<kbd>3</kbd></button>
   <button role="tab" data-v="match" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3 3-5 6-5s6 2 6 5M12 20c0-3 3-5 6-5 1.5 0 3 .5 4 1.5"/></svg>동행<kbd>4</kbd></button>
@@ -40,7 +41,18 @@
 
 <div class="shell2">
 <main id="main" tabindex="-1">
-<section class="view on" id="v-assist" aria-labelledby="h-assist">
+<section class="view on" id="v-home" aria-labelledby="h-home">
+  <div class="hero2">
+    <p class="hi" id="homeHi">안녕하세요</p>
+    <h1 id="h-home">오늘 캠퍼스, 어디든 함께 가요</h1>
+    <button class="talk" id="homeTalk"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><span><b>베프에게 말하기</b><small>"명진관 가는 길 알려줘"처럼 말해 보세요</small></span></button>
+  </div>
+  <div class="hstat" id="homeStatus" aria-live="polite"></div>
+  <h2 class="sec">메뉴</h2>
+  <div class="menu" id="homeMenu"></div>
+</section>
+
+<section class="view" id="v-assist" aria-labelledby="h-assist">
   <h1 id="h-assist">어디로 갈까요?</h1>
   <p class="lead">마이크를 누르고 말하면 길 안내, 지원 제도, 제보, 동행을 한 번에 도와드려요. 스페이스 바로도 켜고 끌 수 있어요.</p>
   <div class="mic">

@@ -19,12 +19,12 @@ const prof = () => PROFILES[user?.type || 'wheel'];
 const meHelper = () => helpers.find(h => h.id === user?.hid);
 
 /* ================= 공통: 탭, 헤더 ================= */
-const VIEWS = ['assist', 'eye', 'report', 'match', 'support', 'profile'];
+const VIEWS = ['home', 'assist', 'eye', 'report', 'match', 'support', 'profile'];
 function tab(v) {
   document.querySelectorAll('nav.tabs [role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v));
   document.querySelectorAll('section.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
-  document.body.classList.toggle('on-assist', v === 'assist');
+  document.body.classList.toggle('on-assist', v === 'assist' || v === 'home');
   window.scrollTo({ top: 0 });
 }
 document.querySelector('nav.tabs').onclick = e => { const b = e.target.closest('[role=tab]'); if (b) tab(b.dataset.v) };
@@ -100,7 +100,33 @@ const ICON = {
 };
 const todayTT = () => { const d = DAYS[new Date().getDay()]; const t = TT.filter(c => !c.d || c.d === d).sort((a, b) => a.t.localeCompare(b.t)); return t };
 const nextClass = () => { const n = nowHM(), t = todayTT(); const c = t.find(c => c.e > n); return c ? { ...c, when: c.t } : t[0] ? { ...t[0], when: '내일 ' + t[0].t } : null };
-function renderHome() { }
+/* 홈: 인사, 말하기 버튼, 지금 알아 둘 것 몇 줄, 큰 메뉴 카드. 피드는 두지 않는다 */
+const MENU = [
+  ['assist', '길 찾기 · 음성 비서', '계단 없는 길, 지원 제도, 무엇이든 말로', '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'],
+  ['eye', '카메라 눈', '문, 계단, 표지판을 읽어 드려요', '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'],
+  ['report', '배리어 제보', '고장, 공사, 막힌 길 알리기', '<path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/>'],
+  ['match', '동행', '같이 갈 사람 찾기', '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3 3-5 6-5s6 2 6 5M12 20c0-3 3-5 6-5 1.5 0 3 .5 4 1.5"/>'],
+  ['support', '지원 신청', '시험 편의, 강의자료, 보조기기', '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M14 3v5h5"/>'],
+  ['profile', '내 정보', '프로필, 시간표, 활동 이력', '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>'],
+];
+function renderHome() {
+  $('homeHi').textContent = user ? `${user.name}님, 안녕하세요` : '안녕하세요';
+  $('homeMenu').innerHTML = MENU.map(([v, t, s, ic]) => `<button data-go="${v}"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic}</svg></span><b>${isHelper(user) && v === 'match' ? '동행 제공' : t}</b><small>${isHelper(user) && v === 'match' ? '도움이 필요한 학생 찾기' : s}</small></button>`).join('');
+  const rows = [], c = nextClass(), bl = blocks();
+  if (c) rows.push(`<button data-nav="${esc(c.p)}"><span class="dot b"></span><span><b>다음 수업 ${esc(c.when)} · ${esc(c.c)}</b><small>${esc(c.room)} · 누르면 길 안내</small></span></button>`);
+  if (bl.length) rows.push(`<button data-go="report"><span class="dot r"></span><span><b>지금 통제 ${bl.length}곳</b><small>${bl.slice(0, 2).map(b => esc(b.label)).join(', ')}${bl.length > 2 ? ' 외' : ''} · 경로에서 피해 가요</small></span></button>`);
+  const mine = matches.filter(m => m.status !== 'done' && (m.by === user?.name || (user?.hid && m.helper === user.hid)));
+  if (mine.length) rows.push(`<button data-go="match" data-seg="mine"><span class="dot g"></span><span><b>진행 중인 동행 ${mine.length}건</b><small>${esc(mine[0].title)}</small></span></button>`);
+  const sp = supports.filter(s => s.student === user?.name && s.status !== '승인' && s.status !== '발송 완료');
+  if (sp.length) rows.push(`<button data-go="support"><span class="dot y"></span><span><b>처리 중인 신청 ${sp.length}건</b><small>${esc(sp[0].type)} · ${esc(sp[0].status)}</small></span></button>`);
+  $('homeStatus').innerHTML = rows.join(''); $('homeStatus').hidden = !rows.length;
+}
+$('v-home').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'homeTalk') { tab('assist'); micToggle(); return }
+  if (b.dataset.nav) { tab('assist'); navTo(PL[b.dataset.nav]); return }
+  if (b.dataset.go) { tab(b.dataset.go); if (b.dataset.seg) showSeg('mx', 'mx-', b.dataset.seg) }
+});
 
 /* ================= 지도 ================= */
 const map = createMap($('map'));
@@ -682,7 +708,7 @@ $('dlg').onclose = () => { if ($('dlg').returnValue !== 'save') return; saveSett
 $('resetData').onclick = () => { if (confirm('둘러보기용 예시 데이터를 지울까요? 직접 올린 내용은 남아요.')) { DB.clearSample(); reload(); renderAll(); toast('예시 데이터를 지웠어요') } };
 addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
-  const i = '12345'.indexOf(e.key); if (i >= 0) return tab(VIEWS[i]);
+  const i = '1234567'.indexOf(e.key); if (i >= 0) return tab(VIEWS[i]);
   if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); micToggle() }
   else if ((e.key === 'c' || e.key === 'C') && $('v-eye').classList.contains('on')) $('snap').click();
   else if (e.key === 'n' || e.key === 'N') goStep(stepIdx + 1);
@@ -697,7 +723,7 @@ onBus(ev => {
 function renderAll() { syncHeader(); renderHome(); renderReps(); fillForm(); renderMatch(); renderSup(); renderProfile(); map.reports = reports; map.sos = sos; map.blocks = blocks(); map.draw() }
 
 renderAll();
-const h0 = location.hash.slice(1); tab(VIEWS.includes(h0) ? h0 : 'assist');
+const h0 = location.hash.slice(1); tab(VIEWS.includes(h0) ? h0 : 'home');
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (VIEWS.includes(h) && !$('v-' + h).classList.contains('on')) tab(h) });
 if (!user) openLogin();
 addMsg('chat', 'a', `<div>베프예요. 가고 싶은 곳, 지원 제도, 제보를 말로 물어보세요. 고장 난 엘리베이터와 공사 구간은 피해서 경로를 계산하고, 걸어가는 동안 위치를 따라가며 안내해요.</div><div class="meta">스페이스 바: 마이크 · N: 다음 안내 · R: 다시 듣기 · "여기 어디야", "다음", "그만"</div>`);
