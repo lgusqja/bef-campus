@@ -2,15 +2,13 @@
 import { $, esc, store, uid, DAYS, nowHM, ago, fmtDate, onBus, emit, DB, PROFILES, NEEDS, SKILLS, getUser, setUser, isHelper, voice, say, hush, toast, S, AI, saveSettings, pipe, run, lastPipe, shrink, toImg, placeOptions, PLACE_NAME, DIORAMA_VIEW } from './core.js';
 import { PLACES, PL, OSM, loadCampus, createMap, routeTo, routeSummary, MODE_LABEL, dist, source, buildBlocks, offRoute, routePoints, buildingAt } from './map.js';
 import { retrieve, KB } from './rag.js';
-import { SAMPLE } from './seed.js';
-const SAMPLE_TT = SAMPLE.timetable;
 import { certHTML } from './cert.js';
 import { ACCESS, accessFor, SRC_A, WELL } from './access.js';
 import { elevatorAdvice, indoorInfo, ELEVATORS, LINKS, SRC_INDOOR, parseTrip, indoorPlan, ALIAS } from './indoor.js';
 import { score, recommend as recommendAll, FLOW, NEED2SKILL } from './matchcore.js';
 
 let user = getUser();
-if (user?.id?.startsWith('demo-') && !user.sample) { localStorage.removeItem('bef.user'); user = null }   /* 예전 버전의 예시 계정은 로그아웃 */
+if (user?.id?.startsWith('demo-') || user?.sample) { localStorage.removeItem('bef.user'); localStorage.removeItem('bef.timetable'); user = null }   /* 예전 버전의 예시 계정은 로그아웃 */
 let reports = DB.load('reports'), matches = DB.load('matches'), helpers = DB.load('helpers'), supports = DB.load('supports'), posts = DB.load('posts'), sos = DB.load('sos'), closures = DB.load('closures') || [], meetups = DB.load('meetups') || [];
 let TT = (store.get('timetable', null) || []);
 const reload = () => { reports = DB.load('reports'); matches = DB.load('matches'); helpers = DB.load('helpers'); supports = DB.load('supports'); posts = DB.load('posts'); sos = DB.load('sos'); closures = DB.load('closures') || []; meetups = DB.load('meetups') || [] };
@@ -32,6 +30,8 @@ function tab(v) {
   $('subnav').innerHTML = subs.map(([id, t]) => `<button role="tab" data-sv="${id}" aria-selected="${id === v}">${t}</button>`).join('');
   if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
   document.body.classList.toggle('on-assist', v === 'assist' || v === 'home');
+  const way = g === 'way', was = document.body.classList.contains('g-way'); document.body.classList.toggle('g-way', way);
+  if (way && !was && typeof map !== 'undefined') requestAnimationFrame(() => { if (map.route && !map.route.fail) map.fitRoute(map.route); else map.fit() });
   window.scrollTo({ top: 0 });
 }
 document.querySelector('nav.tabs').onclick = e => { const b = e.target.closest('[role=tab]'); if (b) tab(b.dataset.g) };
@@ -45,11 +45,12 @@ function showSeg(attr, prefix, v) {
 segs('mx', 'mx-');
 
 $('prof').innerHTML = Object.entries(PROFILES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
-$('prof').onchange = () => { user.type = $('prof').value; setUser(user); voice.set(user.type !== 'deaf'); syncHeader(); if (ROUTE && !ROUTE.fail) showRoute(route(ROUTE.dest), routeCard); say(prof().label + ' 프로필로 바꿨어요. 경로는 ' + MODE_LABEL[prof().mode] + ' 기준이에요.') };
+$('prof').onchange = () => { user.type = $('prof').value; setUser(user); voice.set(user.type !== 'deaf'); syncVoice(); syncHeader(); if (ROUTE && !ROUTE.fail) showRoute(route(ROUTE.dest), routeCard); say(prof().label + ' 프로필로 바꿨어요. 경로는 ' + MODE_LABEL[prof().mode] + ' 기준이에요.') };
 $('bigBtn').onclick = () => { const on = document.body.classList.toggle('big'); $('bigBtn').setAttribute('aria-pressed', on); store.set('big', on) };
 if (store.get('big', false)) { document.body.classList.add('big'); $('bigBtn').setAttribute('aria-pressed', true) }
-$('voiceBtn').onclick = () => { voice.set(!voice.on); $('voiceBtn').setAttribute('aria-pressed', voice.on) };
-$('voiceBtn').setAttribute('aria-pressed', voice.on);
+const syncVoice = () => { $('voiceBtn').setAttribute('aria-pressed', voice.on); $('voiceBtn').textContent = voice.on ? '켜짐' : '꺼짐' };
+$('voiceBtn').onclick = () => { voice.set(!voice.on); syncVoice() };
+syncVoice();
 $('meBtn').onclick = () => user ? tab('profile') : openLogin();
 function syncHeader() {
   $('meAv').textContent = user?.name?.[0] || '?'; $('meName').textContent = user ? user.name : '로그인';
@@ -90,15 +91,7 @@ $('loginForm').onsubmit = async e => {
   if (role === 'helper') { const h = { id: uid('h'), name: user.name, dept: '동국대학교', skills: picks, manner: 5, hours: 0, done: 0, rate: 1, verified: true, near: 'newEng' }; helpers.push(h); DB.save('helpers', helpers); user.hid = h.id }
   finishLogin();
 };
-/* 둘러보기: 가입하지 않고 예시 계정과 예시 데이터로 본다. 예시는 화면에 '예시'로 표시된다 */
-$('lgDemo').onclick = () => {
-  const role = document.querySelector('[name=role]:checked').value;
-  DB.loadSample(); reload();
-  user = role === 'helper' ? { id: 'demo-h', hid: 'h1', name: '김하늘', email: 'haneul@dongguk.edu', role: 'helper', type: 'none', skills: ['휠체어 이동 보조', '필기 도우미'], needs: [], verified: true, sample: true, joined: Date.now() - 90 * 864e5 }
-    : { id: 'demo-s', name: '한지우', email: 'jiwoo@dongguk.edu', role: 'student', type: 'wheel', needs: ['휠체어 이동 보조', '필기 도우미'], skills: [], verified: true, sample: true, joined: Date.now() - 200 * 864e5 };
-  finishLogin();
-};
-function finishLogin() { if (user.sample) { TT = structuredClone(SAMPLE_TT); store.set('timetable', TT) } setUser(user); voice.set(user.type !== 'deaf'); $('login').close(); syncHeader(); renderAll(); say(`${user.name}님, 베프캠퍼스에 오신 걸 환영해요.`) }
+function finishLogin() { setUser(user); voice.set(user.type !== 'deaf'); syncVoice(); $('login').close(); syncHeader(); renderAll(); say(`${user.name}님, 베프캠퍼스에 오신 걸 환영해요.`) }
 
 /* ================= 홈 ================= */
 const ICON = {
@@ -561,7 +554,7 @@ function accessCard(e) {
   /* 캠퍼스 가운데(본관 앞) 기준. 정문 좌표는 지도 데이터에서 위치가 불확실해 쓰지 않는다 */
   const start = PL.main?.ll;
   if (OSM && p?.ll && start && e.place !== 'main') { const R = routeTo(p, { start, mode: 'wheel', speed: 1, blocks: blocks() }); if (R && !R.fail) lines.push(`본관 앞에서 계단 없는 길 약 ${Math.round(R.total / 10) * 10}m, ${R.min}분${R.partial ? ' (마지막 구간은 현장 확인 필요)' : ''}`) }
-  if (!p?.ll) lines.push('지도 데이터에 이 장소의 위치가 없어 경로를 계산하지 못했어요')
+  if (OSM && !p?.ll) lines.push('지도 데이터에 이 장소의 위치가 없어 경로를 계산하지 못했어요')
   if (!lines.length) lines.push('이 건물의 접근성 기록은 아직 없어요');
   return { a, lines };
 }
@@ -651,7 +644,7 @@ function matchCard(m, opts = {}) {
   <div class="row">${act}</div><div class="recbox"></div></article>`;
 }
 function renderMatch() {
-  $('matchLead').textContent = isHelper(user) ? '이동 동행, 대필, 자료 읽기 같은 도움 요청을 수락하세요. 활동을 마치고 양쪽이 확인한 뒤 센터가 승인하면 봉사시간과 드림패스 마일리지 실적으로 기록돼요.' : '이동, 대필, 자료 읽기처럼 필요한 도움을 요청해요. 학교 이메일 인증을 마친 학생만 수락할 수 있어요. 같이 놀고 공부할 친구는 함께하기에서 찾아요.';
+  $('matchLead').textContent = isHelper(user) ? '이동 동행, 대필, 자료 읽기 같은 도움 요청을 수락하세요. 활동을 마치고 양쪽이 확인한 뒤 센터가 승인하면 봉사시간과 드림패스 마일리지 실적으로 기록돼요.' : '이동, 대필, 자료 읽기처럼 필요한 도움을 요청해요. 학교 이메일 인증을 마친 학생만 수락할 수 있어요. 학교 행사에 같이 가고 싶으면 함께 탭의 행사에서 "가고 싶어요"를 누르세요.';
   $('mxNew').textContent = isHelper(user) ? '제공 가능 시간 등록' : '도움 요청 쓰기';
   const cats = ['전체', ...CATS_M.filter(c => matches.some(m => m.cat === c && m.status === 'open'))];
   $('mFilter').innerHTML = cats.map(c => `<button class="chip" data-mf="${c}" aria-pressed="${c === mFilt}">${c}</button>`).join('');
@@ -773,7 +766,7 @@ function renderProfile() {
   <div class="grid3"><label>과목<input type="text" name="c" required></label><label>건물<select name="p">${placeOptions('newEng')}</select></label><label>호실<input type="text" name="room" placeholder="예: 3173호"></label></div><button class="btn sm">수업 추가</button></form></div>
   <div class="row" style="margin-top:16px"><button class="btn alt" id="pfSet">개발자 설정</button><button class="btn alt" id="pfOut">로그아웃</button></div>`;
   $('pfSave').onclick = () => { const v = [...$('pfNeeds').querySelectorAll('input:checked')].map(i => i.value); if (isHelper(user)) { user.skills = v; if (h) { h.skills = v; DB.save('helpers', helpers) } } else { user.needs = v; user.guardian = $('pfGuard').value } setUser(user); toast('저장했어요') };
-  $('pfOut').onclick = () => { if (user?.sample) { DB.clearSample(); reload() } localStorage.removeItem('bef.user'); localStorage.removeItem('bef.timetable'); TT = []; user = null; syncHeader(); renderAll(); openLogin() };
+  $('pfOut').onclick = () => { localStorage.removeItem('bef.user'); localStorage.removeItem('bef.timetable'); TT = []; user = null; syncHeader(); renderAll(); openLogin() };
   $('pfSet').onclick = openSettings;
   $('ttForm').onsubmit = e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); TT.push({ d: f.d, t: f.t.padStart(5, '0'), e: f.e.padStart(5, '0'), c: f.c.trim(), p: f.p, room: `${PLACE_NAME[f.p]} ${f.room.trim()}`.trim() }); store.set('timetable', TT); renderProfile(); toast('수업을 추가했어요') };
   $('ttList').onclick = e => { const b = e.target.closest('[data-tt-del]'); if (!b) return; TT.splice(+b.dataset.ttDel, 1); store.set('timetable', TT); renderProfile() };
@@ -808,7 +801,7 @@ $('sosDlg').addEventListener('close', () => clearInterval(sosT));
 function openSettings() { $('prov').value = S.prov; $('base').value = S.base; $('model').value = S.model; $('apikey').value = S.key; $('dlg').showModal() }
 $('aiStat').onclick = openSettings; $('aiStat').style.cursor = 'pointer';
 $('dlg').onclose = () => { if ($('dlg').returnValue !== 'save') return; saveSettings({ prov: $('prov').value, base: $('base').value || 'https://api.openai.com/v1', model: $('model').value.trim(), key: $('apikey').value.trim() }); syncHeader() };
-$('resetData').onclick = () => { if (confirm('둘러보기용 예시 데이터를 지울까요? 직접 올린 내용은 남아요.')) { DB.clearSample(); reload(); renderAll(); toast('예시 데이터를 지웠어요') } };
+$('resetData').onclick = () => { if (confirm('예전 버전에서 남은 예시 데이터를 지울까요? 직접 올린 내용은 남아요.')) { DB.clearSample(); reload(); renderAll(); toast('예시 데이터를 지웠어요') } };
 addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
   const i = '1234567'.indexOf(e.key); if (i >= 0) return tab(VIEWS[i]);
@@ -831,5 +824,5 @@ addEventListener('hashchange', () => { const h = location.hash.slice(1); if (VIE
 if (!user) openLogin();
 addMsg('chat', 'a', `<div>베프예요. 가고 싶은 곳, 지원 제도, 제보를 말로 물어보세요. 고장 난 엘리베이터와 공사 구간은 피해서 경로를 계산하고, 걸어가는 동안 위치를 따라가며 안내해요.</div><div class="meta">스페이스 바: 마이크 · N: 다음 안내 · R: 다시 듣기 · "여기 어디야", "다음", "그만"</div>`);
 AI.init().then(syncHeader);
-initMap().then(() => { if (ROUTE) map.draw(); autoGPS() });
+initMap().then(() => { if (ROUTE) map.draw(); autoGPS(); renderTogether() });
 loadFac();
